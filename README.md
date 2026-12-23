@@ -1,8 +1,10 @@
 # Zotero Parallel Read
 
-**[Download v1.5.2 for Zotero 10 (.xpi)](https://github.com/Hanzoe/zotero-parallel-read/releases/download/v1.5.2/Zotero-Parallel-Read-1.5.2.xpi)** · [简体中文](README.zh-CN.md) · [All releases](https://github.com/Hanzoe/zotero-parallel-read/releases)
+**[Download v1.6.0 for Zotero 10 (.xpi)](https://github.com/Hanzoe/zotero-parallel-read/releases/download/v1.6.0/Zotero-Parallel-Read-1.6.0.xpi)** · [简体中文](README.zh-CN.md) · [All releases](https://github.com/Hanzoe/zotero-parallel-read/releases)
 
-Read a PDF alongside its translation in Zotero’s right sidebar. Click a passage in either pane to find its counterpart. Highlight a sentence or write a comment in the translation, and Zotero saves it as an annotation linked to the original PDF.
+Read a PDF alongside its Simplified Chinese translation in Zotero 10. Click either pane to find the matching passage. Highlight, underline or comment in the translation and Zotero saves the annotation on the original PDF.
+
+**New in 1.6.0** · Translate papers over 10 MB without installing Style or entering an API key. The default mode sends extracted text to Microsoft. Your PDF, images and Zotero annotations stay on your device.
 
 ![Zotero showing an English PDF and a Chinese translation with the same yellow highlight and blue underline in both panes](docs/images/en-reading.png)
 
@@ -10,26 +12,35 @@ Read a PDF alongside its translation in Zotero’s right sidebar. Click a passag
 
 ## Install
 
-1. **[Download the XPI](https://github.com/Hanzoe/zotero-parallel-read/releases/download/v1.5.2/Zotero-Parallel-Read-1.5.2.xpi)** and keep the file intact. If you use the Releases page, choose the file ending in `.xpi` under **Assets**. The source archives are for developers.
+1. **[Download the XPI](https://github.com/Hanzoe/zotero-parallel-read/releases/download/v1.6.0/Zotero-Parallel-Read-1.6.0.xpi)** and keep the file intact. If you use the Releases page, choose the file ending in `.xpi` under **Assets**. The source archives are for developers.
 2. In **Zotero 10**, open **Tools → Plugins**. Click the gear in the upper right, choose **Install Plugin From File…**, and select the XPI. You can also [drag the XPI into the Plugins window](https://www.zotero.org/support/plugins).
-3. **To translate new PDFs without an API key**, [download Ethereal Style separately](https://github.com/MuiseDestiny/zotero-style/releases/latest) and install its XPI the same way. If your item already has a downloaded Style translation, you can read it directly.
+3. Open a PDF in a tab in Zotero’s main window. Look for **Bilingual** in the PDF toolbar or **A文** on the right. Reopen the tab if the button is missing.
 
-Open a PDF in a tab in Zotero’s main window. Look for **Bilingual** in the PDF toolbar or **A文** on the right. If the tab was open during installation, close and reopen that tab.
+Tested with Zotero 10.0.10. Install updates manually with the same steps. The controls follow Zotero’s language, using Simplified Chinese for Chinese locales and English otherwise. Microsoft translation currently targets **Simplified Chinese** in both interfaces.
 
-Tested with Zotero 10.0.10 and Ethereal Style 6.1.7. Install future Parallel Read releases manually using the same steps. Chinese Zotero installations use Simplified Chinese controls. Other locales use English.
+> **Upgrading from 1.5.x?** Your automatic translation setting carries over. If you enabled it before, clicking **Bilingual** on an untranslated paper can immediately send its text to Microsoft. To turn it off first, open a paper with an existing translation and clear **Settings → Translate new papers when I click Bilingual**.
 
 ## Translate your first PDF
 
-Click **Bilingual**. If a translation is available, it appears in the sidebar. Otherwise, review the notice at the bottom of the sidebar.
+1. Click **Bilingual**. If the paper already has a local translation or a downloaded Style attachment, the sidebar displays it.
+2. On a fresh install, automatic translation is off. For a new paper, read the notice at the bottom of the sidebar. **Only proceed if you can share the paper’s text with Microsoft.** Text can include captions, references and appendices.
+3. Click **Enable and translate**. Watch the page count in the sidebar. Each completed page is saved on this device.
 
-> **Before you enable translation**, check that you have permission to share the document. Style uploads the PDF to MinerU for parsing and sends the text to its configured translation service. Style’s default setup uses Microsoft translation without a personal API key.
+<img src="docs/images/en-enable.png" width="435" alt="The text-only notice names Microsoft as the recipient and shows the Enable and translate button">
 
-<img src="docs/images/en-enable.png" width="452" alt="First-use notice explaining the upload, with the Enable and translate button below it">
+For subsequent papers, click **Bilingual** or **A文** to start if no translation exists. Opening a PDF or switching tabs alone does not start translation. Use **Stop** to pause. After a page has been saved, **Resume text translation** skips completed pages.
 
-Click **Enable and translate** to start. Follow progress in the sidebar. Style saves the result as an HTML attachment in Zotero, so you can reopen it later.
+## What gets sent and saved?
 
-- **For the next paper**, click **Bilingual** to start translation if none exists. Opening a PDF or switching tabs alone does not start a job.
-- **To turn this off**, open **Settings** and clear **Run Style when I click Bilingual**. Closing the sidebar leaves an active job running.
+| Mode | Sent for translation | Where to find the result |
+| --- | --- | --- |
+| **Text only** (default) | The plugin extracts text locally and sends it to Microsoft. Figures and tables are cropped locally from the original PDF. | On this device, in the Zotero profile. No new attachment is created. |
+| **Ethereal Style** (optional) | Style uploads the full PDF to MinerU for parsing and passes text to its configured translation service. | An HTML attachment under the Zotero item. |
+| **Doubao** (optional) | Selected pages’ text or missing captions go to Volcengine Ark. Requires your own API key and may incur charges. | On this device, in a separate cache. |
+
+**Files over 10 MB** always use text only for automatic translation through Parallel Read. There is no need to compress or split the PDF. For files up to 10 MB, you can [install Ethereal Style](https://github.com/MuiseDestiny/zotero-style/releases/latest) and clear **Settings → Send text only for all files (recommended)** to use Style for new translations. Style’s own commands are independent of this setting.
+
+To remove a Microsoft translation, choose **Settings → Clear text-only translation for this PDF**. The original PDF, annotations and other translations are kept.
 
 ## Read side by side
 
@@ -59,9 +70,11 @@ Click an existing mark in the translation to edit its comment, color or type. Cl
 
 | What you see | What to try |
 | --- | --- |
-| Style command unavailable | Check that Ethereal Style is enabled under **Tools → Plugins**. Use a PDF tab in the main window and run one translation at a time. |
-| A translation exists but is missing here | Download the Style HTML attachment under the same library item. Check the end of the sidebar for unmatched passages. |
-| A page, caption or appendix is missing | Style 6.1.7 may skip captions or stop at References. A matched page can still be incomplete. Parallel Read does not automatically resubmit a partially translated PDF. |
+| Translation stopped | Check your connection and click **Resume text translation**. If no page was saved, click **Microsoft text translation** to retry. |
+| A scan has no selectable text | Run OCR locally first. Text-only mode cannot read words embedded in images. |
+| A file exceeds MinerU’s 10 MB limit | Open **Bilingual** in Parallel Read with **Send text only for all files** checked. You can leave the original file intact. |
+| An existing Style translation is missing or incomplete | Download the HTML attachment under the same item. Look at the end of the sidebar for unmatched passages. A partial attachment can omit captions or appendices and will not be resubmitted automatically. |
+| Style command unavailable | Enable Ethereal Style in **Tools → Plugins**, or switch back to text only. |
 | A selection cannot be matched | Try one distinct sentence in an editable PDF. Scans, repeated text, equations and page breaks can prevent reliable alignment. |
 
 <details>
@@ -88,9 +101,9 @@ Style attachments and native annotations may sync through Zotero. The `parallel-
 Run this command in the repository root with `zip` installed.
 
 ```sh
-zip -X Zotero-Parallel-Read-1.5.2.xpi bootstrap.js manifest.json _locales/en/messages.json _locales/zh_CN/messages.json
+zip -X Zotero-Parallel-Read-1.6.0.xpi bootstrap.js manifest.json _locales/en/messages.json _locales/zh_CN/messages.json
 ```
 
-The plugin uses internal Zotero 10 reader and Style APIs. Updates to either can affect compatibility. UI strings live in `bootstrap.js` and metadata translations in `_locales/`.
+The plugin relies on Zotero 10 reader internals, a Microsoft translation endpoint and, optionally, Style APIs. Changes to these services can affect compatibility. UI strings live in `bootstrap.js` and metadata translations in `_locales/`.
 
 </details>

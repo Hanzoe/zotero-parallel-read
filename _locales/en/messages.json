@@ -3,6 +3,6 @@
     "message": "Zotero Parallel Read"
   },
   "description": {
-    "message": "Click Bilingual to run Ethereal Style and read the translation alongside the original PDF in Zotero."
+    "message": "Read translated text beside a PDF. Text-only mode keeps the PDF and images on your device."
   }
 }

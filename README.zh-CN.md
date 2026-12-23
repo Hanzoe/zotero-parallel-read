@@ -1,8 +1,10 @@
 # Zotero 双语阅读
 
-**[下载 v1.5.2 安装包（.xpi）](https://github.com/Hanzoe/zotero-parallel-read/releases/download/v1.5.2/Zotero-Parallel-Read-1.5.2.xpi)** · [English](README.md) · [所有版本](https://github.com/Hanzoe/zotero-parallel-read/releases)
+**[下载 v1.6.0 安装包（.xpi）](https://github.com/Hanzoe/zotero-parallel-read/releases/download/v1.6.0/Zotero-Parallel-Read-1.6.0.xpi)** · [English](README.md) · [所有版本](https://github.com/Hanzoe/zotero-parallel-read/releases)
 
-在 Zotero 里，左边看 PDF 原文，右边读译文。点任意一侧的段落，就能找到另一侧对应的内容。直接在译文上高亮、画下划线或写评论，批注会保存到原 PDF 对应的位置。
+在 Zotero 10 里，左边看 PDF 原文，右边读简体中文译文。点任意一侧的段落，就能找到另一侧对应的内容。直接在译文上高亮、画下划线或写评论，批注会保存到原 PDF 对应的位置。
+
+**1.6.0 新功能** · 超过 10 MB 的论文也能直接翻译，无需安装 Style 或配置 API Key。默认模式只把本地提取的文字发给微软，PDF、图片和 Zotero 批注都留在本机。
 
 ![Zotero 左侧英文 PDF 与右侧中文译文，同一句话在两边显示相同的黄色高亮和蓝色下划线](docs/images/zh-reading.png)
 
@@ -10,26 +12,35 @@
 
 ## 安装插件
 
-1. **[下载双语阅读 XPI](https://github.com/Hanzoe/zotero-parallel-read/releases/download/v1.5.2/Zotero-Parallel-Read-1.5.2.xpi)**，保留文件原样，无需解压。如果从 Releases 页面下载，请在 **Assets** 下选择以 `.xpi` 结尾的文件。标为 Source code 的压缩包供开发者使用。
+1. **[下载双语阅读 XPI](https://github.com/Hanzoe/zotero-parallel-read/releases/download/v1.6.0/Zotero-Parallel-Read-1.6.0.xpi)**，保留文件原样，无需解压。如果从 Releases 页面下载，请在 **Assets** 下选择以 `.xpi` 结尾的文件。标为 Source code 的压缩包供开发者使用。
 2. 打开 **Zotero 10 → 工具 → 插件**，点右上角齿轮，选择 **从文件安装插件…**，选中刚下载的 XPI。也可以[直接把 XPI 拖进插件窗口](https://www.zotero.org/support/plugins)。
-3. **想免配 API Key 翻译新论文**，请另行[下载 Ethereal Style](https://github.com/MuiseDestiny/zotero-style/releases/latest)，用同样的方法安装并启用。如果当前条目下已有下载到本机的 Style 译文，可以直接阅读。
+3. 在 Zotero 主窗口的标签页打开 PDF。找到顶部的 **双语** 按钮或右侧的 **译** 图标。若没看到按钮，关闭该标签页再打开即可。
 
-在 Zotero 主窗口的标签页打开 PDF。看到顶部的 **双语** 按钮或右边的 **译** 图标，就可以使用了。安装前已打开的 PDF 如果没有按钮，关闭该标签页再打开即可。
+已在 Zotero 10.0.10 上测试。以后手动更新时，按相同步骤安装新版 XPI。插件界面跟随 Zotero 的语言设置，中文环境显示简体中文，其他环境显示英文。两种界面下，微软翻译的目标语言都是**简体中文**。
 
-已测试 Zotero 10.0.10 和 Ethereal Style 6.1.7。双语阅读需手动更新，下载新版 XPI 后按相同步骤安装即可。Zotero 设置为中文时，插件显示简体中文，其他语言环境下显示英文。
+> **从 1.5.x 升级的用户请注意**，新版会沿用原来的自动翻译开关。如果之前已开启，在没有译文的论文上点 **双语**，可能会立即把文字发给微软。如需先关闭，请打开一篇已有译文的论文，进入 **设置**，取消勾选 **点击「双语」自动翻译新论文**。
 
 ## 第一次翻译论文
 
-点 **双语**。如果已有译文，右栏会直接显示。没有译文时，先看右栏底部的提示。
+1. 点 **双语**。如果已有本地译文，或当前条目下有已下载的 Style 译文附件，右栏会直接显示。
+2. 首次安装时，自动翻译默认关闭。打开没有译文的论文，先看右栏底部的提示。**请确认论文文字可以发给微软**，其中可能包括图表注、参考文献和附录。
+3. 点 **启用并翻译**，在右栏查看进度。每完成一页，插件就会把这一页的译文保存到本机。
 
-> **启用前请确认论文允许外发。** Style 会把 PDF 上传到 MinerU 解析，再将正文交给配置的翻译服务。Style 默认使用微软翻译，无需个人 API Key。
+<img src="docs/images/zh-enable.png" width="435" alt="右栏的仅文字模式说明，显示文字将发送给微软，下方是启用并翻译按钮">
 
-<img src="docs/images/zh-enable.png" width="452" alt="首次使用时，右栏底部显示上传说明和启用并翻译按钮">
+以后打开新论文，点 **双语** 或 **译**，没有译文时就会开始翻译。单纯打开 PDF 或切换标签页不会发起翻译。点 **停止** 可暂停。已有页面保存后，点 **继续文字翻译** 会跳过已完成的页面。
 
-点 **启用并翻译**，在右栏查看排队、解析和翻译进度。完成后，Style 会在 Zotero 条目下保存 HTML 译文附件，以后可以直接打开。
+## 翻译时会发送什么？译文存在哪里？
 
-- **下一篇论文**打开后，点一次 **双语**，没有译文时就会开始翻译。单纯打开 PDF 或切换标签页不会发起翻译。
-- **关闭自动翻译**时，进入 **设置**，取消勾选 **点击「双语」自动调用 Style**。关闭双语栏不会取消已经开始的任务。
+| 翻译方式 | 发送的内容 | 译文保存位置 |
+| --- | --- | --- |
+| **仅文字**（默认） | 插件在本机提取文字并发送给微软。图表从原始 PDF 在本机裁切显示。 | 本机 Zotero 配置目录，不会新增译文附件。 |
+| **Ethereal Style**（可选） | Style 将完整 PDF 上传到 MinerU 解析，再将文字交给配置的翻译服务。 | Zotero 条目下的 HTML 附件。 |
+| **豆包**（可选） | 选定页面的文字或缺少译文的图表注会发给火山方舟。需要自己的 API Key，可能按量收费。 | 本机的独立缓存。 |
+
+**超过 10 MB 的 PDF** 通过双语阅读自动翻译时始终只传文字，无需压缩或拆分。对于不超过 10 MB 的新论文，如需使用 Style，可以[另行安装 Ethereal Style](https://github.com/MuiseDestiny/zotero-style/releases/latest)，然后在 **设置** 中取消勾选 **所有文件仅传文字（推荐）**。这个开关不影响 Style 插件自己的全文翻译命令。
+
+要删除当前论文的微软译文，点 **设置 → 清除此文的仅文字译文**。原 PDF、批注和其他译文都会保留。
 
 ## 对照阅读
 
@@ -59,9 +70,11 @@
 
 | 遇到的问题 | 处理方法 |
 | --- | --- |
-| 找不到 Style 全文翻译命令 | 在 **工具 → 插件** 确认已启用 Ethereal Style。在主窗口的 PDF 标签页操作，一次翻译一篇。 |
-| 已经翻译过，右栏却没有译文 | 检查同一条目下的 Style HTML 附件是否已下载到本机。无法定位的段落可以在右栏末尾查看。 |
-| 部分页面、图表注或附录缺失 | Style 6.1.7 可能跳过图表注，或在参考文献标题处停止。已匹配的页面也可能缺段。插件不会为补齐缺页自动重新上传论文。 |
+| 翻译中断 | 检查网络后点 **继续文字翻译**。如果第一页还没保存，点 **微软文字翻译** 重试。 |
+| 扫描件无法选中文字 | 请先在本地做文字识别（OCR）。仅文字模式无法识别图片里的字。 |
+| MinerU 提示文件超过 10 MB | 在双语阅读中勾选 **所有文件仅传文字（推荐）**，从 **双语** 按钮开始翻译。无需修改原文件。 |
+| 已有 Style 译文却没显示，或缺少图表注、附录 | 检查同一条目下的 HTML 附件是否已下载。无法匹配的段落可在右栏末尾查看。如果附件本身缺少内容，插件不会自动重新提交论文。 |
+| 找不到 Style 全文翻译命令 | 在 **工具 → 插件** 启用 Ethereal Style，或切回仅文字模式。 |
 | 选中译文却无法标注 | 在有编辑权限的 PDF 里，试选一条内容独特的完整句子。扫描页、重复文字、公式和跨页段落可能无法准确匹配。 |
 
 <details>
@@ -88,9 +101,9 @@ Style 译文附件和原生批注可能随 Zotero 同步。Zotero 配置目录�
 安装 `zip` 后，在仓库根目录运行以下命令。
 
 ```sh
-zip -X Zotero-Parallel-Read-1.5.2.xpi bootstrap.js manifest.json _locales/en/messages.json _locales/zh_CN/messages.json
+zip -X Zotero-Parallel-Read-1.6.0.xpi bootstrap.js manifest.json _locales/en/messages.json _locales/zh_CN/messages.json
 ```
 
-插件依赖 Zotero 10 阅读器和 Style 的内部接口，升级后兼容性可能变化。界面翻译在 `bootstrap.js` 中，插件信息翻译在 `_locales/` 中。
+插件依赖 Zotero 10 阅读器内部接口、微软翻译服务及可选的 Style 接口。这些接口变化时可能影响兼容性。界面翻译在 `bootstrap.js` 中，插件信息翻译在 `_locales/` 中。
 
 </details>

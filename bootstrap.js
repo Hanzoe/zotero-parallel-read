@@ -5,6 +5,27 @@ const ORIGIN='https://ark.cn-beijing.volces.com', REALM='Zotero Parallel Read';
 const PREFIX='extensions.zotero.parallelread.';
 // Interface language follows Zotero, independently of the translation service.
 const strings={
+  "已有翻译任务正在运行，请稍后继续。": "Another translation is running. Try again later.",
+  "仅文字 · 本地提取第 {0} / {1} 页": "Extracting text locally · Page {0} of {1}",
+  "微软文字翻译 · 第 {0} / {1} 页 · {2} / {3} 组": "Microsoft text translation · Page {0} of {1} · Batch {2} of {3}",
+  "仅文字 · 已保存 {0} / {1} 页。PDF 和图片未上传。": "Text only · Saved {0} of {1} pages. No PDF or images uploaded.",
+  "未提取到文字的页码：{0}。请先在本地做 OCR。": "No extractable text on pages {0}. Try local OCR.",
+  "第 {0} 页处理失败，已保留完成的译文。点击继续翻译。": "Page {0} failed. Completed pages were saved. Click to retry.",
+  "自动翻译": "Automatic translation",
+  "点击「双语」自动翻译新论文": "Translate new papers when I click Bilingual",
+  "所有文件仅传文字（推荐）": "Send text only for all files (recommended)",
+  "超过 10 MB 的文件始终仅传文字。关闭此项后，较小的文件会通过 Style 上传完整 PDF 至 MinerU。": "Files over 10 MB always use text only. If unchecked, Style sends smaller PDFs to MinerU in full.",
+  "仅文字 · 本地提取并将文字发给微软翻译为简体中文。PDF、图片和 Zotero 批注不上传。译文仅保存在本机。": "Text only · Send extracted text to Microsoft for translation into Simplified Chinese. PDF files, images and annotations stay local. Translations are cached on this device.",
+  "微软文字翻译": "Microsoft text translation",
+  "继续文字翻译": "Resume text translation",
+  "仅文字 · 点击任一侧的段落定位": "Text only · Click a paragraph in either pane",
+  "本页没有可提取的文字，请先在本地做 OCR。": "No extractable text. Use local OCR first.",
+  "仅提取文字，不上传 PDF 或图片。": "Only text is sent. No PDF or images are uploaded.",
+  "无法确认文件大小，已停止上传。": "Could not verify file size. Upload cancelled.",
+  "超过 10 MB · 仅传文字": "Over 10 MB · Text only",
+  "仅文字译文保存在这台设备上。": "Text translations are stored on this device.",
+  "清除此文的仅文字译文": "Clear text-only translation for this PDF",
+  "仅清除本机的微软文字译文，保留原文、批注和其他译文。": "Clear the local Microsoft text translation only? The PDF, annotations and other translations will be kept.",
   "继续编辑": "Resume draft",
   "添加评论": "Add comment",
   "编辑评论": "Edit comment",
@@ -799,6 +820,76 @@ body.pr-open #split-view{inset-inline-end:var(--pr-width)!important}
 @media print{#pr-pane,#pr-toggle{display:none!important}body.pr-open #split-view{inset-inline-end:0!important}}
 `;
 
+// Extract locally. Never serialize a PDF, canvas, annotation, filename or attachment in a text job.
+const TEXT_LIMIT=10000000;
+const textOnly=()=>pref('textOnly','1')!=='0';
+const useText=(bytes)=>!Number.isFinite(bytes)||bytes>TEXT_LIMIT||textOnly();
+const TEXT_MODEL='Microsoft text / zh-Hans v1';
+const TEXT_URL='https://edge.microsoft.com/translate/translatetext?from=&to=zh-Hans&isEnterpriseClient=false';
+function escapePlain(s){
+ return s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function unescapePlain(s){
+ return s.replace(/&(amp|lt|gt|quot|apos|#39|#x27);/gi,(_,k)=>({amp:'&',lt:'<',gt:'>',quot:'"'}[k.toLowerCase()]||"'"));
+}
+function textGroups(items){
+ const out=[];let batch=[],size=0;
+ for(const x of items){
+   const n=escapePlain(x).length;
+   if(n>4000)throw Error('split');
+   if(batch.length&&(size+n>4000||batch.length>=24)){out.push(batch);batch=[];size=0}
+   batch.push(x);size+=n;
+ }
+ if(batch.length)out.push(batch);
+ return out;
+}
+async function translateStrings(items,job){
+ const body=JSON.stringify(items.map(escapePlain));
+ for(let k=0;k<3;k++){
+   if(job.stop||!running)throw Error('stopped');
+   let status=0;
+   try{
+     const r=await Zotero.HTTP.request('POST',TEXT_URL,{
+       body,headers:{'Content-Type':'application/json'},responseType:'json',timeout:35000,
+       successCodes:false,followRedirects:false,logBodyLength:0,errorDelayMax:0,
+       cancellerReceiver:cancel=>{job.abort=cancel;if(job.stop)cancel()}
+     });
+     status=r.status;
+     const list=r.response;
+     if(status===200&&Array.isArray(list)&&list.length===items.length){
+       const values=list.map(row=>row?.translations?.[0]?.text);
+       if(values.every(t=>typeof t==='string'&&t.trim()))return values.map(t=>unescapePlain(t.trim()));
+     }
+   }catch(e){status=e.status||e.xmlhttp?.status||0}
+   finally{job.abort=null}
+   if(job.stop||!running||k===2||status>=400&&status<500&&status!==429)break;
+   await wait((status===429?3500:850)*(k+1));
+ }
+ throw Error('translation');
+}
+function pageTextPlan(data,box){
+ // Discard diagram labels and numeric table cells inside local crops. Never send image data.
+ const figs=illustrations(data,box);
+ const plain=paragraphText(data.chars.filter(c=>{
+   if(!c.rect||!figs.length)return true;
+   const x=(c.rect[0]+c.rect[2])/2,y=(c.rect[1]+c.rect[3])/2;
+   return !figs.some(f=>x>=f.rect[0]&&x<=f.rect[2]&&y>=f.rect[1]&&y<=f.rect[3]&&
+     !figs.some(g=>g.rows.some(r=>x>=r[0]&&x<=r[2]&&y>=r[1]&&y<=r[3])));
+ }));
+ const parts=[];
+ for(let raw of plain){
+   raw=raw.replace(/\u0000/g,'').trim();
+   if(!raw||/^\d{1,5}$/.test(raw))continue;
+   // Preserve the original selection text, split before HTML escaping can overflow a request.
+   while(escapePlain(raw).length>3900){
+     const at=Math.max(1,raw.lastIndexOf(' ',625)>260?raw.lastIndexOf(' ',625):600);
+     parts.push(raw.slice(0,at));raw=raw.slice(at).trimStart();
+   }
+   if(raw)parts.push(raw);
+ }
+ return parts;
+}
+
 class Parallel {
  constructor(reader,doc){
    this.reader=reader;this.doc=doc;this.item=reader._item;this.win=doc.defaultView;
@@ -887,7 +978,7 @@ class Parallel {
  async open(){
    if(this.pane){
      this.show();
-     if(!this.pairs&&!this.checking&&!this.job&&this.cached&&!Object.keys(this.cached).length&&autoStyle()&&this.form.hidden)await this.startStyle();
+     if(!this.pairs&&!this.checking&&!this.job&&this.cached&&!this.hasAny()&&autoStyle()&&this.form.hidden)await this.startStyle();
      return;
    }
    this.host=this.reader.tabID&&this.reader._window.document.getElementById('zotero-context-pane-inner');
@@ -926,7 +1017,7 @@ class Parallel {
    this.body=this.el('div',pane,'pr-body');
    this.styleHost=this.el('div',pane,'pr-style-host');this.styleHost.hidden=true;
    this.foot=this.el('div',pane,'pr-foot');
-   this.cloudInfo=this.el('div',this.foot,'pr-note',T('启用后，每次点击「双语」或「译」打开无译文的 PDF，Style 会将 PDF 上传至 MinerU，正文交由其翻译服务处理，并在 Zotero 中保存译文附件。仅用于允许上传的论文。'));
+   this.cloudInfo=this.el('div',this.foot,'pr-note');this.styleNotice=T('启用后，每次点击「双语」或「译」打开无译文的 PDF，Style 会将 PDF 上传至 MinerU，正文交由其翻译服务处理，并在 Zotero 中保存译文附件。仅用于允许上传的论文。');
    this.msg=this.el('div',this.foot,'pr-note',T('正在查找本地译文…'));
    this.msg.setAttribute('aria-live','polite');
    const row=this.el('div',this.foot,'pr-row');
@@ -945,12 +1036,20 @@ class Parallel {
      this.app=this.view._iframeWindow.PDFViewerApplication;
      this.viewer=this.app.pdfViewer;this.scroller=this.viewer.container;
      this.count=this.app.pdfDocument.numPages;this.p=this.viewer.currentPageNumber-1;
-     this.pages=new Array(this.count);this.cached={};this.pairs=null;this.localFirst=false;
+     this.pages=new Array(this.count);this.cached={};this.textCache={};this.fileBytes=null;this.pairs=null;this.localFirst=false;
      const path=await this.item.getFilePathAsync();
      const meta=await IOUtils.stat(path);
      if(this.pane!==pane)return;
      const key=[this.item.libraryID,this.item.key,meta.size,Math.trunc(meta.lastModified)].join('-');
      this.path=PathUtils.join(Zotero.Profile.dir,'parallel-read',key+'.json');
+     this.fileBytes=meta.size;
+     this.textPath=this.path+'.ms-zh.json';
+     const savedText=await IOUtils.readJSON(this.textPath).catch(()=>({}));
+     if(this.pane!==pane)return;
+     for(const [n,p] of Object.entries(savedText||{})){
+       if(/^\d+$/.test(n)&&+n<this.count&&p?.model===TEXT_MODEL&&Array.isArray(p.pairs)&&p.pairs.length&&
+          p.pairs.every(x=>typeof x?.en==='string'&&typeof x.zh==='string'&&x.zh.trim()))this.textCache[n]=p;
+     }
      if(await IOUtils.exists(this.path))this.cached=await IOUtils.readJSON(this.path).catch(()=>({}));
      if(this.pane!==pane)return;
      this.inkPath=PathUtils.join(Zotero.Profile.dir,'parallel-read',this.item.libraryID+'-'+this.item.key+'.ink.json');
@@ -967,7 +1066,7 @@ class Parallel {
      await this.applyStyle(local,pane);
      if(this.pane!==pane)return;
      this.checking=false;this.busy(false);
-     if(!this.pairs&&!Object.keys(this.cached).length&&autoStyle()&&this.visible)await this.startStyle();
+     if(!this.pairs&&!this.hasAny()&&autoStyle()&&this.visible)await this.startStyle();
    }catch(e){if(this.pane===pane){this.checking=false;this.status(T('读取页面失败，请关闭后重试。'));Zotero.logError(e)}}
  }
  updateControls(){
@@ -975,12 +1074,65 @@ class Parallel {
    const ark=!!sessionKey||pref('remember','0')==='1',pending=!!this.job||this.checking;
    for(const button of [this.one,this.all,this.capsBtn])button.hidden=!ark;
    const localStyle=Object.values(this.cached||{}).some(c=>c?.model?.startsWith('Ethereal Style'));
-   this.styleBtn.hidden=!!this.pairs||localStyle||pending;
-   this.styleBtn.title=this.styleBtn.textContent=autoStyle()?T('Style 全文翻译'):T('启用并翻译');
-   this.cloudInfo.hidden=autoStyle()||!!this.pairs||localStyle||pending;
+   const text=this.wantsText(),started=Object.keys(this.textCache||{}).length>0;
+   const complete=this.count>0&&Array.from({length:this.count},(_,i)=>this.cached[i]||this.textCache?.[i]).every(Boolean);
+   this.styleBtn.hidden=!!this.pairs||localStyle||pending||complete;
+   this.styleBtn.title=this.styleBtn.textContent=started?T('继续文字翻译'):!autoStyle()?T('启用并翻译'):text?T('微软文字翻译'):T('Style 全文翻译');
+   this.cloudInfo.textContent=text?T('仅文字 · 本地提取并将文字发给微软翻译为简体中文。PDF、图片和 Zotero 批注不上传。译文仅保存在本机。'):this.styleNotice;
+   this.cloudInfo.hidden=autoStyle()||this.styleBtn.hidden;
    this.styleBtn.disabled=pending;
    this.settingsBtn.disabled=pending;
  }
+ async translateText(){
+   if(this.job||!this.pane||this.checking||!this.visible||!this.form.hidden||!this.count||this.pairs)return;
+   if(styleRun||[...instances.values()].some(p=>p!==this&&p.path===this.path&&p.job)){
+     this.status(T('已有翻译任务正在运行，请稍后继续。'));return;
+   }
+   const pane=this.pane,path=this.textPath,count=this.count,job={stop:false,text:true};
+   const alive=()=>running&&!job.stop&&this.pane===pane&&this.job===job;
+   styleRun=this.job=job;this.busy(true);
+   this.styleHost.replaceChildren();this.styleHost.hidden=true;
+   let n=0,done=0,empty=[],message='';
+   try{
+     await IOUtils.makeDirectory(PathUtils.parent(path),{ignoreExisting:true});
+     for(n=0;n<count&&alive();n++){
+       if(this.cached[n]||this.textCache[n]?.pairs?.length){done++;continue}
+       this.status(T('仅文字 · 本地提取第 {0} / {1} 页',n+1,count));
+       await this.page(n);if(!alive())break;
+       const data=this.view._pdfPages[n];
+       const parts=pageTextPlan(data,data.viewBox||this.viewer.getPageView(n).viewport.viewBox);
+       if(!parts.some(s=>/\p{L}{2}/u.test(s))){empty.push(n+1);continue}
+       const texts=[...new Set(parts.filter(s=>/\p{L}/u.test(s)&&!/^https?:\/\/\S+$/i.test(s)))];
+       const groups=textGroups(texts),translated=new Map();
+       for(let i=0;i<groups.length&&alive();i++){
+         this.status(T('微软文字翻译 · 第 {0} / {1} 页 · {2} / {3} 组',n+1,count,i+1,groups.length));
+         const values=await translateStrings(groups[i],job);
+         groups[i].forEach((en,j)=>translated.set(en,values[j]));
+       }
+       if(!alive())break;
+       const pairs=parts.map(en=>({en,zh:translated.get(en)||en,heading:en.length<85&&/^(?:\d+(?:\.\d+)*\s+[A-Z]|Abstract$|References$|Appendix\b)/.test(en)}));
+       const updated={...this.textCache,[n]:{model:TEXT_MODEL,pairs}};
+       await IOUtils.writeJSON(path,updated,{tmpPath:path+'.tmp'});
+       if(this.pane!==pane||this.job!==job)return;
+       this.textCache=updated;done++;
+       if(alive())this.draw(n);
+     }
+     message=T('仅文字 · 已保存 {0} / {1} 页。PDF 和图片未上传。',done,count);
+     if(empty.length)message+=T('未提取到文字的页码：{0}。请先在本地做 OCR。',empty.join(', '));
+   }catch(e){
+     message=T('第 {0} 页处理失败，已保留完成的译文。点击继续翻译。',Math.min(count,n+1));
+     Zotero.debug('Parallel Read: text translation paused on page '+(n+1));
+   }finally{
+     if(styleRun===job)styleRun=null;
+     if(this.pane===pane&&this.job===job){
+       this.job=null;this.busy(false);
+       this.status(job.stop?T('已停止，已完成的页面已保留。'):message);
+     }
+   }
+ }
+
+ wantsText(){return useText(this.fileBytes)||!!Object.keys(this.textCache||{}).length}
+ hasAny(){return !!(Object.keys(this.cached||{}).length||Object.keys(this.textCache||{}).length)}
  async startStyle(enable=false){
    if(!this.pane||this.checking||this.job||this.pairs||!this.visible)return;
    const w=this.reader._window,tabs=w.Zotero_Tabs,pane=this.pane;
@@ -989,8 +1141,6 @@ class Parallel {
      Zotero.Reader.getByTabID(tabs.selectedID)?._item?.id===this.item.id;
    if(!selected()){this.status(T('请在 Zotero 主窗口的当前 PDF 标签页中操作。'));return}
    if(styleRun){this.status(T('Style 正在翻译另一篇论文，请稍后再试。'));return}
-   const command=styleCommand();
-   if(!command){this.status(T('未找到 Style 全文翻译命令，请检查 Ethereal Style 是否已启用。'));return}
    if(enable){save('styleAuto','1');this.updateControls()}
    if(!autoStyle())return;
    const item=this.item;
@@ -1002,6 +1152,15 @@ class Parallel {
      this.status(T('已发现 Style 附件，但无法读取。请先在 Zotero 中下载或检查该附件。'));return;
    }
    if(!selected()||styleRun)return;
+   if(this.wantsText())return this.translateText();
+   // Recheck a changed file immediately before delegating to Style.
+   let current;
+   try{current=await IOUtils.stat(await item.getFilePathAsync())}
+   catch{this.status(T('无法确认文件大小，已停止上传。'));return}
+   if(!selected()||styleRun)return;
+   if(useText(current.size)||this.wantsText())return this.translateText();
+   const command=styleCommand();
+   if(!command){this.status(T('未找到 Style 全文翻译命令，请检查 Ethereal Style 是否已启用。'));return}
    const job={style:true,tab:this.reader.tabID};
    styleRun=this.job=job;this.busy(true);
    const host=this.styleHost;
@@ -1721,7 +1880,7 @@ class Parallel {
  }
  entries(n){
    const style=this.pairs?.out[n]||[],c=this.cached[n];
-   return style.length&&(!c||this.localFirst)?style:c?.pairs||[];
+   return style.length&&(!c||this.localFirst)?style:c?.pairs||this.textCache?.[n]?.pairs||[];
  }
  indicate(n){
    this.p=n;
@@ -1730,7 +1889,9 @@ class Parallel {
    this.prev.disabled=n===0;this.next.disabled=n+1===this.count;
    this.sourceBtn.hidden=!(style?.length&&c)||!!c?.model?.startsWith('Ethereal Style');this.sourceBtn.textContent=local?T('看豆包'):T('看 Style');
    const cachedLabel=c?.model?.startsWith('Ethereal Style')?T('Style · 点击任一侧的段落定位'):T('豆包 · 点击任一侧的段落定位');
-   if(!this.job)this.status(c&&!local?cachedLabel:this.pairs?T('Style · 已匹配 {0} / {1} 页',this.coverage,this.count):T('可用 Style 翻译全文，无需豆包密钥。'));
+   if(!this.job)this.status(c&&!local?cachedLabel:this.pairs?T('Style · 已匹配 {0} / {1} 页',this.coverage,this.count):
+     this.textCache?.[n]?T('仅文字 · 点击任一侧的段落定位'):this.fileBytes>TEXT_LIMIT?T('超过 10 MB · 仅传文字'):
+     this.wantsText()?T('仅提取文字，不上传 PDF 或图片。'):T('可用 Style 翻译全文，无需豆包密钥。'));
  }
  card(parent,pair,n){
    const card=this.el('div',parent,'pr-card');
@@ -1754,7 +1915,7 @@ class Parallel {
    if(!pairs.length){
      const empty=this.el('div',section,'pr-empty');
      this.el('strong',empty,'',T('本页暂无译文'));
-     this.el('div',empty,'pr-note',this.pairs?T('Style 译文未覆盖此页，或未能匹配该页文字。'):T('可用 Style 翻译全文，无需豆包密钥。'));
+     this.el('div',empty,'pr-note',this.pairs?T('Style 译文未覆盖此页，或未能匹配该页文字。'):this.wantsText()?T('仅提取文字，不上传 PDF 或图片。'):T('可用 Style 翻译全文，无需豆包密钥。'));
    }
    for(const pair of pairs)this.card(section,pair,n);
  }
@@ -1893,12 +2054,17 @@ class Parallel {
    if(this.job||!this.count)return;
    if(!show&&!this.form.hidden){this.body.hidden=this.foot.hidden=false;this.form.hidden=true;this.form.replaceChildren();return}
    const outer=this.form;outer.hidden=false;outer.replaceChildren();
-   this.el('b',outer,'',T('Style 全文翻译'));
+   this.el('b',outer,'',T('自动翻译'));
    const label=this.el('label',outer),auto=this.el('input',label);
    auto.type='checkbox';auto.checked=autoStyle();
-   label.append(' '+T('点击「双语」自动调用 Style'));
+   label.append(' '+T('点击「双语」自动翻译新论文'));
    auto.addEventListener('change',()=>{save('styleAuto',auto.checked?'1':'0');this.updateControls()});
-   this.el('p',outer,'pr-note',this.cloudInfo.textContent);
+   const route=this.el('label',outer),mode=this.el('input',route);
+   mode.type='checkbox';mode.checked=textOnly();
+   route.append(' '+T('所有文件仅传文字（推荐）'));
+   const note=this.el('p',outer,'pr-note',this.cloudInfo.textContent);
+   mode.addEventListener('change',()=>{save('textOnly',mode.checked?'1':'0');this.updateControls();note.textContent=this.cloudInfo.textContent});
+   this.el('p',outer,'pr-note',T('超过 10 MB 的文件始终仅传文字。关闭此项后，较小的文件会通过 Style 上传完整 PDF 至 MinerU。'));
    this.button(outer,T('返回阅读'),()=>this.settings(),'pr-main');
    const f=this.el('details',outer);
    this.el('summary',f,'',T('其他翻译选项 · 豆包'));
@@ -1934,6 +2100,12 @@ class Parallel {
    },'pr-main');
    this.button(row,T('清除密钥'),()=>{try{const old=savedLogin();if(old)Services.logins.removeLogin(old);sessionKey='';save('remember','0');this.settings(true);this.status(T('已清除密钥。'))}catch{msg.textContent=T('清除失败，请检查登录管理器。')}});
    this.button(row,T('取消'),done);
+   if(Object.keys(this.textCache||{}).length){
+     this.button(outer,T('清除此文的仅文字译文'),async()=>{
+       if(!Services.prompt.confirm(Zotero.getMainWindow(),T('清除缓存'),T('仅清除本机的微软文字译文，保留原文、批注和其他译文。')))return;
+       try{await IOUtils.remove(this.textPath,{ignoreAbsent:true});this.textCache={};done();this.draw()}catch{msg.textContent=T('清除失败，请重试。')}
+     });
+   }
    if(this.cached&&Object.keys(this.cached).length){
      this.button(f,T('清除此文的豆包缓存'),async()=>{
        if(!Services.prompt.confirm(Zotero.getMainWindow(),T('清除缓存'),T('只清除此 PDF 的豆包译文缓存，保留原文、标注与 Style 译文。')))return;
@@ -2056,7 +2228,7 @@ class Parallel {
    this.sections=this.cards=this.maps=null;this.targets=null;
    this.pane.remove();this.pane=null;this.body=this.form=this.foot=null;this.doc.body.classList.remove('pr-open');
    this.doc.body.style.removeProperty('--pr-width');this.toggle?.setAttribute('aria-pressed','false');
-   this.count=0;this.pairs=null;this.pages=[];this.cached={};
+   this.count=0;this.pairs=null;this.pages=[];this.cached={};this.textCache={};this.fileBytes=null;
  }
  destroy(){
    instances.delete(this.doc);
