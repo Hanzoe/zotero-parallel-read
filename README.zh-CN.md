@@ -1,10 +1,10 @@
 # Zotero 双语阅读
 
-**[下载 v1.7.0 安装包（.xpi）](https://github.com/Hanzoe/zotero-parallel-read/releases/download/v1.7.0/Zotero-Parallel-Read-1.7.0.xpi)** · [English](README.md) · [所有版本](https://github.com/Hanzoe/zotero-parallel-read/releases)
+**[下载 v1.7.1 安装包（.xpi）](https://github.com/Hanzoe/zotero-parallel-read/releases/download/v1.7.1/Zotero-Parallel-Read-1.7.1.xpi)** · [English](README.md) · [所有版本](https://github.com/Hanzoe/zotero-parallel-read/releases)
 
 在 Zotero 10 里，左边看 PDF 原文，右边读简体中文译文。点任意一侧的段落，就能找到另一侧对应的内容。直接在译文上高亮、画下划线或写评论，批注会保存到原 PDF 对应的位置。
 
-**1.7.0 新功能** · 现在可以在译文里直接放大查看公式、插图和表格。插件从原 PDF 在本机裁切识别出的区域，保留分式结构、表格列对齐和图中标注。
+**1.7.1 修复** · 部分 PDF 会把变量和上下标拆成多个段落。现在「仅文字」模式会把识别出的 f<sub>max</sub>、x<sup>2</sup> 等公式放在一起，即使译文调整了语序，上下标也能跟着变量显示。
 
 超过 10 MB 的论文也能直接翻译，无需安装 Style 或配置 API Key。默认模式只把本地提取的文字发给微软，PDF、图片和 Zotero 批注都留在本机。
 
@@ -14,7 +14,7 @@
 
 ## 安装插件
 
-1. **[下载双语阅读 XPI](https://github.com/Hanzoe/zotero-parallel-read/releases/download/v1.7.0/Zotero-Parallel-Read-1.7.0.xpi)**，保留文件原样，无需解压。如果从 Releases 页面下载，请在 **Assets** 下选择以 `.xpi` 结尾的文件。标为 Source code 的压缩包供开发者使用。
+1. **[下载双语阅读 XPI](https://github.com/Hanzoe/zotero-parallel-read/releases/download/v1.7.1/Zotero-Parallel-Read-1.7.1.xpi)**，保留文件原样，无需解压。如果从 Releases 页面下载，请在 **Assets** 下选择以 `.xpi` 结尾的文件。标为 Source code 的压缩包供开发者使用。
 2. 打开 **Zotero 10 → 工具 → 插件**，点右上角齿轮，选择 **从文件安装插件…**，选中刚下载的 XPI。也可以[直接把 XPI 拖进插件窗口](https://www.zotero.org/support/plugins)。
 3. 在 Zotero 主窗口的标签页打开 PDF。找到顶部的 **双语** 按钮或右侧的 **译** 图标。若没看到按钮，关闭该标签页再打开即可。
 
@@ -22,7 +22,7 @@
 
 > **升级提醒** · 新版会沿用原来的自动翻译开关。如果之前已开启，在没有译文的论文上点 **双语**，可能会立即把文字发给微软。如需先关闭，请打开一篇已有译文的论文，进入 **设置**，取消勾选 **点击「双语」自动翻译新论文**。
 
-如果你已经用 1.6.0 的「仅文字」模式翻译过论文，重新打开 **双语** 就能在本机重新排版。插件会复用已有译文，不会重新发送文字或覆盖原缓存。未能匹配的段落可能显示原文。
+如果你已经用 1.6.0 或 1.7.0 的「仅文字」模式翻译过论文，关闭后重新打开 **双语** 即可在本机重新排版。插件会复用已有译文，不会重新发送文字或覆盖原缓存。遇到上下标无法准确匹配的情况，请对照原 PDF 核实。
 
 ## 第一次翻译论文
 
@@ -109,7 +109,7 @@ Style 译文附件和原生批注可能随 Zotero 同步。Zotero 配置目录�
 用 `node tests/layout.test.js` 可以离线测试排版。打包时，请安装 `zip`，然后在仓库根目录运行以下命令。
 
 ```sh
-zip -X Zotero-Parallel-Read-1.7.0.xpi bootstrap.js manifest.json _locales/en/messages.json _locales/zh_CN/messages.json
+zip -X Zotero-Parallel-Read-1.7.1.xpi bootstrap.js manifest.json _locales/en/messages.json _locales/zh_CN/messages.json
 ```
 
 插件依赖 Zotero 10 阅读器内部接口、微软翻译服务及可选的 Style 接口。这些接口变化时可能影响兼容性。界面翻译在 `bootstrap.js` 中，插件信息翻译在 `_locales/` 中。

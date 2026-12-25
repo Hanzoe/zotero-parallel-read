@@ -1,10 +1,10 @@
 # Zotero Parallel Read
 
-**[Download v1.7.0 for Zotero 10 (.xpi)](https://github.com/Hanzoe/zotero-parallel-read/releases/download/v1.7.0/Zotero-Parallel-Read-1.7.0.xpi)** · [简体中文](README.zh-CN.md) · [All releases](https://github.com/Hanzoe/zotero-parallel-read/releases)
+**[Download v1.7.1 for Zotero 10 (.xpi)](https://github.com/Hanzoe/zotero-parallel-read/releases/download/v1.7.1/Zotero-Parallel-Read-1.7.1.xpi)** · [简体中文](README.zh-CN.md) · [All releases](https://github.com/Hanzoe/zotero-parallel-read/releases)
 
 Read a PDF alongside its Simplified Chinese translation in Zotero 10. Click either pane to find the matching passage. Highlight, underline or comment in the translation and Zotero saves the annotation on the original PDF.
 
-**New in 1.7.0** · Zoom in on equations, figures and tables directly in the translation. The sidebar shows recognized regions from the original PDF, preserving fractions, column alignment and plot labels.
+**Fixed in 1.7.1** · Some PDFs split a variable and its subscript or superscript into separate paragraphs. Text-only mode now keeps recognized expressions such as f<sub>max</sub> and x<sup>2</sup> together, even when the translated sentence changes word order.
 
 Translate papers over 10 MB without installing Style or entering an API key. The default mode sends extracted text to Microsoft. Your PDF, images and Zotero annotations stay on your device.
 
@@ -14,7 +14,7 @@ Translate papers over 10 MB without installing Style or entering an API key. The
 
 ## Install
 
-1. **[Download the XPI](https://github.com/Hanzoe/zotero-parallel-read/releases/download/v1.7.0/Zotero-Parallel-Read-1.7.0.xpi)** and keep the file intact. If you use the Releases page, choose the file ending in `.xpi` under **Assets**. The source archives are for developers.
+1. **[Download the XPI](https://github.com/Hanzoe/zotero-parallel-read/releases/download/v1.7.1/Zotero-Parallel-Read-1.7.1.xpi)** and keep the file intact. If you use the Releases page, choose the file ending in `.xpi` under **Assets**. The source archives are for developers.
 2. In **Zotero 10**, open **Tools → Plugins**. Click the gear in the upper right, choose **Install Plugin From File…**, and select the XPI. You can also [drag the XPI into the Plugins window](https://www.zotero.org/support/plugins).
 3. Open a PDF in a tab in Zotero’s main window. Look for **Bilingual** in the PDF toolbar or **A文** on the right. Reopen the tab if the button is missing.
 
@@ -22,7 +22,7 @@ Tested with Zotero 10.0.10. Install updates manually with the same steps. The co
 
 > **Upgrading?** Your automatic translation setting carries over. If you enabled it before, clicking **Bilingual** on an untranslated paper can immediately send its text to Microsoft. To turn it off first, open a paper with an existing translation and clear **Settings → Translate new papers when I click Bilingual**.
 
-Already translated a paper in text-only mode with 1.6.0? Reopen **Bilingual** to apply the new layout locally. The plugin reuses cached translations without resending the text or overwriting the cache. Unmatched passages may appear in the original language.
+Already translated a paper in text-only mode with 1.6.0 or 1.7.0? Close and reopen **Bilingual** to refresh the layout locally. The plugin reuses cached translations without resending the text or overwriting the cache. If it cannot reliably match a split expression to its variable, check the original PDF.
 
 ## Translate your first PDF
 
@@ -109,7 +109,7 @@ Style attachments and native annotations may sync through Zotero. The `parallel-
 Run the offline layout tests with `node tests/layout.test.js`. To package the plugin, run this command in the repository root with `zip` installed.
 
 ```sh
-zip -X Zotero-Parallel-Read-1.7.0.xpi bootstrap.js manifest.json _locales/en/messages.json _locales/zh_CN/messages.json
+zip -X Zotero-Parallel-Read-1.7.1.xpi bootstrap.js manifest.json _locales/en/messages.json _locales/zh_CN/messages.json
 ```
 
 The plugin relies on Zotero 10 reader internals, a Microsoft translation endpoint and, optionally, Style APIs. Changes to these services can affect compatibility. UI strings live in `bootstrap.js` and metadata translations in `_locales/`.

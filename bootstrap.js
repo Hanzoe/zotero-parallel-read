@@ -887,6 +887,7 @@ body.pr-open #split-view{inset-inline-end:var(--pr-width)!important}
 #pr-pane .pr-formula .pr-picture{margin:0 auto;max-height:180px}
 #pr-pane .pr-formula{padding:8px 10px;margin:6px 0}
 #pr-pane .pr-card sub,#pr-pane .pr-card sup{line-height:0;font-size:.74em}
+#pr-pane .pr-script{white-space:nowrap;overflow-wrap:normal;word-break:normal}
 #pr-pane .pr-table .pr-picture{margin:10px 0 0}
 #pr-pane .pr-equation{overflow-x:auto;max-width:100%;font-size:var(--pr-font,16px);padding:5px 0 12px;scrollbar-width:thin}
 #pr-pane math{color:inherit;font-family:math;line-height:normal;direction:ltr;user-select:text}
@@ -980,6 +981,43 @@ async function translateStrings(items,job){
 // Preserve the original source string for annotation alignment. Only send
 // tokens for inline mathematics. Restored strings are appended as text nodes.
 const mathFont=/(?:CMMI|CMSY|CMEX|CMMIB|Math(?:MI|RM|SY)?|NewTXMI|tx(?:mi|sy|ex)|SymbolMT)/i;
+// PDF text extraction can report a paragraph on each side of a small,
+// shifted run. Repair only adjacent glyphs on the same physical line.
+// Keep the reader's original chars and indices intact for PDF annotations.
+function joinScripts(chars){
+ const out=chars.slice();
+ const valid=c=>c?.rect&&!c.ignorable&&!c.rotation&&Number.isFinite(c.baseline)&&c.fontSize>0;
+ const gap=(a,b)=>b.rect[0]-a.rect[2];
+ const symbol=c=>/^[a-zA-Zα-ωΑ-Ω0-9+−′]$/u.test(c.c);
+ for(let i=0;i+1<chars.length;i++){
+   const base=chars[i],first=chars[i+1];
+   if(!valid(base)||!valid(first)||!mathFont.test(base.fontName||'')||!symbol(base)||!symbol(first))continue;
+   const em=base.fontSize,shift=Math.abs(first.baseline-base.baseline)/em;
+   if(first.fontSize>=.88*em||first.fontSize<.45*em||shift<.065||shift>.62||
+      gap(base,first)<-.15*em||gap(base,first)>.23*em)continue;
+   let j=i+1;
+   while(j+1<chars.length){
+     const c=chars[j+1];
+     if(!valid(c)||!symbol(c)||Math.abs(c.fontSize-first.fontSize)>.08*em||
+        Math.abs(c.baseline-first.baseline)>.06*em||gap(chars[j],c)<-.15*em||gap(chars[j],c)>.17*em)break;
+     j++;
+   }
+   if(j-i>24||!chars.slice(i,j+1).some(c=>c.lineBreakAfter||c.paragraphBreakAfter))continue;
+   for(let k=i;k<=j;k++){
+     const c=chars[k];
+     out[k]={...c,scriptGlyph:k>i};
+     if(k<j)Object.assign(out[k],{paragraphBreakAfter:false,lineBreakAfter:false,spaceAfter:false});
+   }
+   const last=out[j],next=chars[j+1];
+   if(valid(next)&&Math.abs(next.baseline-base.baseline)<.1*em&&
+      Math.abs(next.fontSize-em)<.2*em&&gap(last,next)>=-.15*em&&gap(last,next)<.95*em){
+     last.paragraphBreakAfter=last.lineBreakAfter=false;
+     last.spaceAfter=!/^[,.;:!?)\]]$/.test(next.c)&&(last.spaceAfter||gap(last,next)>.2*em);
+   }
+   i=j;
+ }
+ return out;
+}
 function inlineMath(chars){
  const spans=[];
  for(let i=0;i<chars.length;i++){
@@ -987,7 +1025,7 @@ function inlineMath(chars){
    let j=i;
    while(j+1<chars.length&&!chars[j].lineBreakAfter&&!chars[j].paragraphBreakAfter){
      const c=chars[j+1];
-     if(!mathFont.test(c.fontName||'')&&!/^(?:[()\d+−=<>π∞×÷∈≈∝∑±→]|[’′])$/u.test(c.c||''))break;
+     if(!c.scriptGlyph&&!mathFont.test(c.fontName||'')&&!/^(?:[()\d+−=<>π∞×÷∈≈∝∑±→]|[’′])$/u.test(c.c||''))break;
      if(chars[j].spaceAfter&&c.c==="(")break;
      if(c.rect&&chars[j].rect&&c.rect[0]-chars[j].rect[2]>9)break;
      j++;
@@ -1021,7 +1059,7 @@ function scriptText(node,text,spans){
    let offset=0;
    for(const b of bits){
      if(b.mode&&offset){
-       const base=raw.slice(0,offset).match(/[A-Za-zα-ωΑ-Ω]+$/u)?.[0];
+       const base=raw.slice(0,offset).match(/[A-Za-zα-ωΑ-Ω0-9]+$/u)?.[0];
        if(base){
          const token=base+b.text;
          for(let i=text.indexOf(token);i>=0;i=text.indexOf(token,i+token.length)){
@@ -1038,12 +1076,15 @@ function scriptText(node,text,spans){
  for(const {i,raw,bits} of hits.sort((a,b)=>a.i-b.i||b.raw.length-a.raw.length)){
    if(i<at)continue;
    node.append(text.slice(at,i));
+   const group=node.ownerDocument.createElementNS('http://www.w3.org/1999/xhtml','span');
+   group.className='pr-script';
    for(const b of bits){
      if(b.mode==='sub'||b.mode==='sup'){
        const el=node.ownerDocument.createElementNS('http://www.w3.org/1999/xhtml',b.mode);
-       el.textContent=b.text;node.append(el);
-     }else node.append(b.text);
+       el.textContent=b.text;group.append(el);
+     }else group.append(b.text);
    }
+   node.append(group);
    at=i+raw.length;
  }
  node.append(text.slice(at));
@@ -1101,8 +1142,9 @@ function layoutRows(data,layout){
    }
    chunk=[];
  }
- for(let i=0;i<data.chars.length;i++){
-   const c=data.chars[i],f=at.get(i);
+ const chars=joinScripts(data.chars);
+ for(let i=0;i<chars.length;i++){
+   const c=chars[i],f=at.get(i);
    if(f){
      flush();
      rows.push({en:f.label,block:captionKey(f),equation:!!f.equation});
@@ -1178,12 +1220,50 @@ async function translateLayout(rows,next,job,pending){
  return rows.map(row=>({...row,zh:table.get(row),heading:isHeading(row.en)}));
 }
 function isHeading(en){return en.length<85&&/^(?:\d+(?:\.\d+)*\s+[A-Z]|Abstract$|References$|Appendix\b)/.test(en)}
-// Rebuild the view of 1.6 pages from source-text matches. Never alter the
+// A cached translation can move the variable before the end of the clause.
+// Restore the script beside that variable, not at the translation boundary.
+const layoutKey=s=>s.normalize('NFKC').replace(/[\s\u00AD-]+/g,'');
+function repairCachedScripts(rows,old){
+ const result=old.slice();
+ for(const row of rows){
+   if(!row.inline?.some(s=>s.bits.some(b=>b.mode)))continue;
+   const key=layoutKey(row.en);
+   const start=result.findIndex(p=>!p.block&&p.en.length&&key.startsWith(layoutKey(p.en)));
+   if(start<0)continue;
+   let joined='',end=start;
+   while(end<result.length&&!result[end].block&&joined.length<key.length){
+     joined+=layoutKey(result[end++].en);
+     if(!key.startsWith(joined))break;
+   }
+   if(joined!==key||end<=start+1)continue;
+   const pieces=result.slice(start,end),zh=pieces.map(p=>p.zh);
+   let prefix='',repaired=false;
+   for(let i=1;i<pieces.length;i++){
+     prefix+=layoutKey(pieces[i-1].en);
+     const script=pieces[i].en.trim();
+     const span=row.inline.find(s=>s.bits.length===2&&s.bits[1].mode&&s.bits[1].text===script&&
+       layoutKey(row.en.slice(0,s.offset)+s.bits[0].text)===prefix);
+     if(!span)continue;
+     const base=span.bits[0].text,part=zh[i-1],matches=[];
+     if(!base)continue;
+     for(let k=part.indexOf(base);k>=0;k=part.indexOf(base,k+base.length)){
+       if(!/[A-Za-z]/.test((part[k-1]||'')+(part[k+base.length]||'')))matches.push(k+base.length);
+     }
+     if(matches.length!==1)continue;
+     const pos=matches[0];
+     zh[i-1]=part.slice(0,pos)+script+part.slice(pos);
+     zh[i]='';repaired=true;
+   }
+   if(repaired)result.splice(start,end-start, {...row,zh:zh.join(''),heading:isHeading(row.en)});
+ }
+ return result;
+}
+// Rebuild the view of older pages from source-text matches. Never alter the
 // translation file or start a new job when opening an existing translation.
 function reuseLayout(rows,old){
  const used=new Set(),out=[];
- const key=s=>s.normalize('NFKC').replace(/[\s\u00AD-]+/g,'');
- const saved=old.map(p=>({...p,k:key(p.en)}));
+ const key=layoutKey;
+ const saved=repairCachedScripts(rows,old).map(p=>({...p,k:key(p.en)}));
  const firstSentence=s=>s.match(/^.*?[。！？]/u)?.[0]||s;
  for(let i=0;i<rows.length;i++){
    const r={...rows[i]},k=key(r.en);
@@ -1414,13 +1494,15 @@ class Parallel {
      if(!local.pairs?.length){
        for(const [id,entry] of Object.entries(this.textCache)){
          if(this.pane!==pane)return;
-         if(entry.layout===2)continue;
+         if(entry.layout>=3)continue;
+         if(entry.layout===2&&!entry.pairs.some((p,i)=>p.inline?.some(s=>p.en.endsWith(s.raw))&&
+            /^[a-zA-Zα-ωΑ-Ω0-9+−′]{1,24}$/u.test(entry.pairs[i+1]?.en||'')))continue;
          const n=Number(id);
          if(n%4===0)this.status(T('正在整理本地译文 · 第 {0} / {1} 页',n+1,this.count));
          try{
            const rows=await this.plan(n,pane);
            if(this.pane!==pane)return;
-           this.layoutCache.set(n,reuseLayout(rows,entry.pairs));
+           this.layoutCache.set(n,entry.layout===2?repairCachedScripts(rows,entry.pairs):reuseLayout(rows,entry.pairs));
          }catch(e){Zotero.debug('Parallel Read: retaining original cached page '+(n+1))}
        }
      }
@@ -1494,7 +1576,7 @@ class Parallel {
        job.progress=(i,total)=>this.status(T('微软文字翻译 · 第 {0} / {1} 页 · {2} / {3} 组',n+1,count,i,total));
        const pairs=await translateLayout(rows,ahead,job,pending);
        if(!alive())break;
-       const updated={...this.textCache,[n]:{model:TEXT_MODEL,layout:2,heads:[...this.repeatedHeads(n)],pairs}};
+       const updated={...this.textCache,[n]:{model:TEXT_MODEL,layout:3,heads:[...this.repeatedHeads(n)],pairs}};
        await IOUtils.writeJSON(path,updated,{tmpPath:path+'.tmp'});
        if(this.pane!==pane||this.job!==job)return;
        this.textCache=updated;this.layoutCache.delete(n);done++;

@@ -23,6 +23,26 @@ assert.equal(table.length,2);
 const eq=plan(line('The result is given by:',60,600),line('x = a + b',110,576,5,'CMMI10'),
  line('(1)',277,576),line('The next sentence stays in the text.',60,550));
 assert.equal(eq.length,3);assert.equal(eq[1].block,'equation:1');
+// Some PDFs report paragraph breaks on both sides of scripts. The cached
+// translation may also have moved the base to the middle of the clause.
+const broken=[line('Measured f',60,550,4,'CMMI10',10),line('max',100,548.5,3,'CMR7',7),
+ line('and x',115,550,4,'CMMI10',10),line('2',135,554,3,'CMR7',7),line('are shown.',141,550,4,'Serif',10)];
+for(const part of [broken[0],broken[2]])for(const c of part.slice(0,-1))c.fontName='Serif';
+const original=JSON.stringify(broken),rejoined=plan(...broken);
+assert.equal(JSON.stringify(broken),original);
+assert.equal(rejoined.length,1);
+assert.equal(rejoined[0].en,'Measured fmax and x2 are shown.');
+assert.equal(plugin.maskRow(rejoined[0]).body,'Measured ⟦M0⟧ and ⟦M1⟧ are shown.');
+assert.equal(rejoined[0].inline[0].bits[1].mode,'sub');
+assert.equal(rejoined[0].inline[1].bits[1].mode,'sup');
+const fragments=[{en:'Measured f',zh:'测得的 f 值'},{en:'max',zh:'最大'},
+ {en:'and x',zh:'和 x'},{en:'2',zh:'2'},{en:'are shown.',zh:'如图所示。'}];
+const stored=JSON.stringify(fragments);
+assert.equal(plugin.repairCachedScripts(rejoined,fragments)[0].zh,'测得的 fmax 值和 x2如图所示。');
+assert.equal(JSON.stringify(fragments),stored);
+assert.equal(plan(broken[0],broken[1],line('New paragraph',60,530)).length,2);
+assert.equal(plan(broken[0],line('max',325,548.5,3,'CMMI7',7)).length,2);
+assert.equal(plan(broken[0],line('max',100,535,3,'CMMI7',7)).length,2);
 const figure=plan(line('(a) First panel',70,610),line('(b) Second panel',345,610),
  line('Fig. 2. Two example panels.',60,590),line('This paragraph must stay.',60,555));
 assert.equal(figure.length,2);assert.equal(figure[0].block,'figure:2');
