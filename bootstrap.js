@@ -5,6 +5,11 @@ const ORIGIN='https://ark.cn-beijing.volces.com', REALM='Zotero Parallel Read';
 const PREFIX='extensions.zotero.parallelread.';
 // Interface language follows Zotero, independently of the translation service.
 const strings={
+  "公式": "Equation",
+  "公式 {0}": "Equation {0}",
+  "第 {0} 页 · 接上页": "Page {0} · Continued",
+  "正在整理本地译文 · 第 {0} / {1} 页": "Updating layout locally · Page {0} of {1}",
+  "未匹配到旧译文，显示原文": "No matching translation in cache. Showing source text.",
   "已有翻译任务正在运行，请稍后继续。": "Another translation is running. Try again later.",
   "仅文字 · 本地提取第 {0} / {1} 页": "Extracting text locally · Page {0} of {1}",
   "微软文字翻译 · 第 {0} / {1} 页 · {2} / {3} 组": "Microsoft text translation · Page {0} of {1} · Batch {2} of {3}",
@@ -420,14 +425,15 @@ function updateTabs(){
 
 
 function textLines(chars){
- const lines=[];let line;
+ const lines=[];let line,index=-1;
  for(const c of chars){
+   index++;
    const r=c.rect;
    if(c.ignorable||!r)continue;
    if(!line||r[1]>=line.t||r[3]<=line.b||r[0]-line.r>16||line.l-r[2]>16){
-     line={text:'',l:r[0],b:r[1],r:r[2],t:r[3],h:r[3]-r[1]};lines.push(line);
+     line={first:index,text:'',l:r[0],b:r[1],r:r[2],t:r[3],h:r[3]-r[1]};lines.push(line);
    }
-   line.text+=(c.c||'')+(c.spaceAfter?' ':'');
+   line.last=index;line.text+=(c.c||'')+(c.spaceAfter?' ':'');
    line.l=Math.min(line.l,r[0]);line.r=Math.max(line.r,r[2]);
    line.b=Math.min(line.b,r[1]);line.t=Math.max(line.t,r[3]);
    if(c.lineBreakAfter||c.paragraphBreakAfter){line.end=!!c.paragraphBreakAfter;line=null}
@@ -438,8 +444,8 @@ function textLines(chars){
 // A caption must begin a line and have a numbered label with a separator.
 // A reference such as "Figure 2 shows..." is ordinary text.
 const captionRE=/^\s*(?:[（(][a-z\d][)）]\s*)*(?:fig(?:ure)?\.?\s*|图\s*)([A-Z]?\d+(?:[.-]\d+)*[a-z]?)(?:\s*[.:：。．–—]\s*|\s+[-–—]\s+|$)/i;
-function detectFigures(chars,box){
- const lines=textLines(chars),figs=[];
+function detectFigures(chars,box,lines=textLines(chars)){
+ const figs=[];
  if(!box||box.length!==4)return figs;
  const [x0,y0,x1,y1]=box,W=x1-x0,H=y1-y0,half=x0+W/2;
  // Estimate the text margins and column gutter from actual prose.
@@ -475,9 +481,9 @@ function detectFigures(chars,box){
    const b=first.t+3;
    let top=y1-0.025*H;
    for(const a of lines){
-     if(a.b<=b||a.r<l||a.l>r)continue;
+     if(a.b<=b||a.r<l||a.l>r||/^\s*\([a-z]\)(?:\s|$)/i.test(a.text))continue;
      const head=a===lines[0]&&a.b>y1-H*.10&&a.l<half&&a.r>half&&a.text.length>=20;
-     const table=dense.get(Math.round(a.b))>=7&&[6,7,8,9,10,11,12,13,14].some(k=>dense.get(Math.round(a.b)+k)>=7)&&/^\s*[-+−]?\d/.test(a.text);
+     const table=a.h>=first.h*.95&&dense.get(Math.round(a.b))>=7&&[6,7,8,9,10,11,12,13,14].some(k=>dense.get(Math.round(a.b)+k)>=7)&&/^\s*[-+−]?\d/.test(a.text);
      const para=a.h>=first.h*.92&&a.text.trim().length>=28&&a.r-a.l>=(r-l)*.38&&/[a-z]{3}|[\u3400-\u9fff]{4}/i.test(a.text);
      const section=a.h>first.h*1.07&&a.l<=l+14&&a.text.length>8;
      if(head||table||para||section)top=Math.min(top,a.b-(head?10:table?8:4));
@@ -490,28 +496,30 @@ function detectFigures(chars,box){
  return figs;
 }
 
-const tableRE=/^\s*(?:table|tab\.?|表)\s*([A-Z]?\d+(?:[.-]\d+)*[a-z]?)(?:\s*[.:：。．–—]\s*|\s+[-–—]\s+|$)/i;
-function detectTables(chars,box){
+const tableRE=/^\s*(?:table|tab\.?|表)\s*([A-Z]?\d+(?:[.-]\d+)*[a-z]?|[IVXLCDM]{1,9})(?:\s*[.:：。．–—]\s*|\s+[-–—]\s+|$)/i;
+function detectTables(chars,box,lines=textLines(chars)){
  const out=[];
  if(!box||box.length!==4)return out;
- const lines=textLines(chars),[x0,y0,x1,y1]=box,w=x1-x0,mid=(x1+x0)/2;
+ const [x0,y0,x1,y1]=box,w=x1-x0,mid=(x1+x0)/2;
  for(let i=0;i<lines.length;i++){
    const first=lines[i],m=tableRE.exec(first.text);
    if(!m||first.h<4||out.some(t=>t.id===m[1]))continue;
    const cap=[first];
    for(let k=i+1;k<lines.length&&cap.length<12;k++){
      const a=lines[k],prev=cap.at(-1);
-     if(prev.end||prev.b-a.t>first.h*.88||prev.t-a.t<2||Math.abs(a.h-first.h)>first.h*.3||a.l>first.r||a.r<first.l)break;
+     const roman=/^[IVXLCDM]+$/i.test(m[1]);
+     if((prev.end&&!(roman&&/^[A-Z]/.test(a.text)&&!/[.!?]$/.test(prev.text.trim())))||prev.b-a.t>first.h*.88||prev.t-a.t<2||Math.abs(a.h-first.h)>first.h*.35||a.l>prev.r||a.r<prev.l)break;
      cap.push(a);
    }
    const last=cap.at(-1);
    const label=cap.map(l=>l.text.trim()).join(' ').replace(/\s+/g,' ');
-   const title=label.replace(tableRE,'');
+   const title=label.replace(tableRE,'').replace(/^(?:table|tab\.?|表)\s*[IVXLCDM]+\s+/i,'');
    const col=cap.every(l=>l.r<mid-4)?-1:cap.every(l=>l.l>mid+2)?1:0;
    const candidates=lines.filter(l=>l.t<last.b-.5&&(!col||(col<0?l.r<=mid+1:l.l>=mid-9))).sort((a,b)=>b.t-a.t);
    let top=last.b-2,bottom=top,rows=0,align=0,min=x1,max=x0;
    for(const l of candidates){
      if(tableRE.test(l.text)||captionRE.test(l.text))break;
+     if(rows>=2&&l.h>first.h*1.17&&l.text.length>=32&&/[a-z]{4}/.test(l.text))break;
      const gap=bottom-l.t;
      if(gap>(rows?Math.max(11,first.h*1.7):first.h*3))break;
      if(rows>=2&&gap>first.h*.7&&l.text.length>42&&l.r-l.l>w*(col ? .31 : .61))break;
@@ -525,13 +533,112 @@ function detectTables(chars,box){
  }
  return out;
 }
-function illustrations(data,box){
- return [...detectFigures(data.chars,box),...detectTables(data.chars,box)].sort((a,b)=>a.order-b.order);
+// Track repeated running heads by text and vertical position. Store only small
+// signatures, never page objects. Neighbouring pages may have alternating heads.
+function runningKey(line,box){
+ const [x,y,r,t]=box,h=t-y;
+ if(line.b<t-.095*h&&line.t>y+.085*h)return '';
+ const s=line.text.trim().toLowerCase().replace(/\d+/g,'#').replace(/\s+/g,' ');
+ return s.length>=8&&s.length<=160&&!captionRE.test(s)&&!tableRE.test(s)?
+   Math.round((line.b-y)*100/h)+':'+s:'';
 }
-function captionKey(fig){return (fig.table?'table:':'figure:')+fig.id}
+function pageMargins(lines,box,repeated){
+ const [x,y,r,t]=box,w=r-x,h=t-y,skip=new Set(),groups=new Map();
+ for(const l of lines){
+   const s=l.text.trim(),edge=l.b>t-h*.075||l.t<y+h*.075;
+   if((edge&&/^(?:(?:page|p\.)\s*)?\d{1,5}(?:\s*(?:of|\/)\s*\d+)?$/i.test(s))||
+      (repeated?.has(runningKey(l,box))))skip.add(l);
+   if(!/^\d{1,5}$/.test(s)||l.r-l.l>w*.05||l.l>x+.09*w&&l.r<r-.09*w)continue;
+   for(const side of ['l','r']){
+     const key=side+Math.round(l[side]/3);
+     if(!groups.has(key))groups.set(key,[]);
+     groups.get(key).push(l);
+   }
+ }
+ for(const group of groups.values()){
+   let run=[];
+   const accept=()=>{if(run.length>=5&&run[0].b-run.at(-1).b>h*.045)for(const l of run)skip.add(l)};
+   for(const l of group.sort((a,b)=>+a.text- +b.text)){
+     const prev=run.at(-1);
+     if(prev&&(+l.text!==+prev.text+1||l.b-prev.b>22)){accept();run=[]}
+     run.push(l);
+   }
+   accept();
+ }
+ // Some exported PDFs contain tiny, clipped diagram glyphs above the running head.
+ const head=lines.find(l=>skip.has(l)&&repeated?.has(runningKey(l,box))&&l.b>t-.1*h);
+ if(head)for(const l of lines)if((l.h<head.h*.92||l.text.trim().length===1)&&l.b>head.b-5&&l.text.trim().length<25)skip.add(l);
+ return skip;
+}
+function insideBlock(c,rect){
+ if(!c.rect)return false;
+ const [l,b,r,t]=c.rect,x=(l+r)/2,y=(b+t)/2;
+ return x>=rect[0]&&x<=rect[2]&&y>=rect[1]&&y<=rect[3];
+}
+function displayEquations(lines,box,figs,chars){
+ const [left,bottom,right,top]=box,w=right-left,mid=(left+right)/2,out=[];
+ const inFig=l=>figs.some(f=>insideBlock({rect:[l.l,l.b,l.r,l.t]},f.rect));
+ for(let i=0;i<lines.length;i++){
+   const tag=lines[i],m=/\((\d{1,3}[a-z]?)\)\s*$/i.exec(tag.text);
+   if(!m||inFig(tag)||tag.r<mid-.1*w||tag.r>mid+.025*w&&tag.r<right-.2*w)continue;
+   const leftCol=tag.r<=mid+.025*w;
+   const two=leftCol||lines.some(l=>l.l>mid&&l.l<mid+w*.09&&l.text.length>26);
+   const x0=two&&!leftCol?mid:left,x1=leftCol?mid:right;
+   const group=[tag],cy=(tag.t+tag.b)/2;
+   for(let j=i-1;j>=0&&i-j<=55;j--){
+     const l=lines[j];
+     if(l.l<x0-1||l.r>x1+1||l.b>cy+25||l.t<cy-23||/\(\d+\)\s*$/.test(l.text)||
+        inFig(l)||captionRE.test(l.text)||tableRE.test(l.text))break;
+     if(l.b>cy+5&&(/[:;.]\s*$/.test(l.text)||/[a-z]{3,}\s+[a-z]{3,}/i.test(l.text)||l.end&&l.b>cy+10&&l.text.length>6&&!/[=≈∑∫]/.test(l.text)))break;
+     group.push(l);
+   }
+   const expr=group.map(l=>l.text).reverse().join(' ').replace(/\(\d+[a-z]?\)\s*$/i,'');
+   if(!/[=≈∝≡≠≥≤<>∑∫→±∞∈∼≃]/.test(expr)||/[a-z]{4,}\s+[a-z]{4,}\s+[a-z]{3,}/i.test(expr))continue;
+   const l=Math.min(...group.map(a=>a.l)),b=Math.min(...group.map(a=>a.b)),t=Math.max(...group.map(a=>a.t));
+   const rect=[Math.max(left,l-5),Math.max(bottom,b-4),Math.min(right,tag.r+4),Math.min(top,t+4)];
+   out.push({id:m[1],equation:true,rect,rows:[rect],label:expr.trim(),order:i-group.length+1});
+ }
+ // An unnumbered single-line display needs a centred, isolated line
+ // and a mathematical typeface. Leave ambiguous inline expressions intact.
+ for(let i=1;i<lines.length-1;i++){
+   const line=lines[i],a=lines[i-1],b=lines[i+1];
+   if(!line.end||!/[=≈≡∝≤≥]/.test(line.text)||line.text.length<5||/[a-z]{4,}/i.test(line.text)||
+      a.b-line.t<5||line.b-b.t<5||inFig(line)||out.some(f=>insideBlock({rect:[line.l,line.b,line.r,line.t]},f.rect)))continue;
+   const cx=(line.l+line.r)/2;
+   if(![mid,left+w*.28,right-w*.28].some(x=>Math.abs(cx-x)<.04*w)||
+      !chars.slice(line.first,line.last+1).some(c=>mathFont.test(c.fontName||'')))continue;
+   const rect=[Math.max(left,line.l-6),line.b-4,Math.min(right,line.r+6),line.t+4];
+   out.push({id:'display-'+i,equation:true,display:true,rect,rows:[rect],label:line.text.trim(),order:i});
+ }
+ return out;
+}
+function pageLayout(data,box,repeated){
+ const chars=data.chars,all=textLines(chars),skip=pageMargins(all,box,repeated);
+ const lines=all.filter(l=>!skip.has(l)),tables=detectTables(chars,box,lines);
+ const figs=detectFigures(chars,box,lines);
+ for(const fig of figs){
+   const [l,b,r]=fig.rect;
+   for(const table of tables){
+     const [tl,tb,tr]=table.rect;
+     if(tb>b&&tl<r&&tr>l)fig.rect[3]=Math.min(fig.rect[3],tb-1);
+   }
+   for(const line of skip)if((line.h>5.5||repeated?.has(runningKey(line,box)))&&line.b>box[3]-(box[3]-box[1])*.1&&line.b>b&&line.r>l&&line.l<r)
+     fig.rect[3]=Math.min(fig.rect[3],line.b-3);
+ }
+ const blocks=[...figs.filter(f=>f.rect[3]-f.rect[1]>=20),...tables].sort((a,b)=>a.order-b.order);
+ const math=displayEquations(lines,box,blocks,chars);
+ const ignored=new Set();
+ for(const l of skip)for(let i=l.first;i<=l.last;i++)ignored.add(i);
+ return {blocks,math,ignored,lines};
+}
+function illustrations(data,box){
+ return pageLayout(data,box).blocks;
+}
+
+function captionKey(fig){return fig.equation?'equation:'+fig.id:(fig.table?'table:':'figure:')+fig.id}
 function findCaption(entries,fig){
  const regex=fig.table?tableRE:captionRE;
- return entries.find(p=>regex.exec(p.en)?.[1]===fig.id&&!p.en.includes('\n\n'));
+ return entries.find(p=>p.block===captionKey(fig))||entries.find(p=>regex.exec(p.en)?.[1]===fig.id&&!p.en.includes('\n\n'));
 }
 
 
@@ -777,6 +884,9 @@ body.pr-open #split-view{inset-inline-end:var(--pr-width)!important}
 #pr-pane .pr-preview-body img{display:block;width:100%;max-height:74vh;object-fit:contain;cursor:zoom-in}
 #pr-pane .pr-preview-body.actual img{width:auto;min-width:100%;max-width:none;max-height:none;margin:auto;cursor:zoom-out}
 
+#pr-pane .pr-formula .pr-picture{margin:0 auto;max-height:180px}
+#pr-pane .pr-formula{padding:8px 10px;margin:6px 0}
+#pr-pane .pr-card sub,#pr-pane .pr-card sup{line-height:0;font-size:.74em}
 #pr-pane .pr-table .pr-picture{margin:10px 0 0}
 #pr-pane .pr-equation{overflow-x:auto;max-width:100%;font-size:var(--pr-font,16px);padding:5px 0 12px;scrollbar-width:thin}
 #pr-pane math{color:inherit;font-family:math;line-height:normal;direction:ltr;user-select:text}
@@ -867,28 +977,267 @@ async function translateStrings(items,job){
  }
  throw Error('translation');
 }
-function pageTextPlan(data,box){
- // Discard diagram labels and numeric table cells inside local crops. Never send image data.
- const figs=illustrations(data,box);
- const plain=paragraphText(data.chars.filter(c=>{
-   if(!c.rect||!figs.length)return true;
-   const x=(c.rect[0]+c.rect[2])/2,y=(c.rect[1]+c.rect[3])/2;
-   return !figs.some(f=>x>=f.rect[0]&&x<=f.rect[2]&&y>=f.rect[1]&&y<=f.rect[3]&&
-     !figs.some(g=>g.rows.some(r=>x>=r[0]&&x<=r[2]&&y>=r[1]&&y<=r[3])));
- }));
- const parts=[];
- for(let raw of plain){
-   raw=raw.replace(/\u0000/g,'').trim();
-   if(!raw||/^\d{1,5}$/.test(raw))continue;
-   // Preserve the original selection text, split before HTML escaping can overflow a request.
-   while(escapePlain(raw).length>3900){
-     const at=Math.max(1,raw.lastIndexOf(' ',625)>260?raw.lastIndexOf(' ',625):600);
-     parts.push(raw.slice(0,at));raw=raw.slice(at).trimStart();
+// Preserve the original source string for annotation alignment. Only send
+// tokens for inline mathematics. Restored strings are appended as text nodes.
+const mathFont=/(?:CMMI|CMSY|CMEX|CMMIB|Math(?:MI|RM|SY)?|NewTXMI|tx(?:mi|sy|ex)|SymbolMT)/i;
+function inlineMath(chars){
+ const spans=[];
+ for(let i=0;i<chars.length;i++){
+   if(!mathFont.test(chars[i].fontName||''))continue;
+   let j=i;
+   while(j+1<chars.length&&!chars[j].lineBreakAfter&&!chars[j].paragraphBreakAfter){
+     const c=chars[j+1];
+     if(!mathFont.test(c.fontName||'')&&!/^(?:[()\d+−=<>π∞×÷∈≈∝∑±→]|[’′])$/u.test(c.c||''))break;
+     if(chars[j].spaceAfter&&c.c==="(")break;
+     if(c.rect&&chars[j].rect&&c.rect[0]-chars[j].rect[2]>9)break;
+     j++;
    }
-   if(raw)parts.push(raw);
+   const part=chars.slice(i,j+1),raw=paragraphText(part).join(' ');
+   if(raw&&raw.length<120&&/[a-zA-Zα-ωΑ-Ω∑∞]/u.test(raw)){
+     const base=part.reduce((a,b)=>a.fontSize>=b.fontSize?a:b),bits=[];
+     for(const c of part){
+       if(c.ignorable)continue;
+       const small=c.fontSize<base.fontSize*.88,dy=c.baseline-base.baseline;
+       const mode=small&&Math.abs(dy)>.45?(dy<0?'sub':'sup'):'';
+       if(!bits.length||bits.at(-1).mode!==mode)bits.push({mode,text:''});
+       bits.at(-1).text+=c.c+(c.spaceAfter?' ':'');
+     }
+     if(bits.length)bits.at(-1).text=bits.at(-1).text.trimEnd();
+     if(bits.map(b=>b.text).join('')===raw){
+       const prefix=paragraphText(chars.slice(0,i)).join(' ');
+       spans.push({raw,bits,offset:prefix.length});
+     }
+   }
+   i=j;
  }
- return parts;
+ return spans;
 }
+function scriptText(node,text,spans){
+ const hits=[];
+ for(const {raw,bits} of spans||[]){
+   if(!raw||!bits.some(b=>b.mode)||bits.map(b=>b.text).join('')!==raw)continue;
+   // Match the base and its script separately from punctuation. Older
+   // translations often insert spaces or use full-width parentheses.
+   let offset=0;
+   for(const b of bits){
+     if(b.mode&&offset){
+       const base=raw.slice(0,offset).match(/[A-Za-zα-ωΑ-Ω]+$/u)?.[0];
+       if(base){
+         const token=base+b.text;
+         for(let i=text.indexOf(token);i>=0;i=text.indexOf(token,i+token.length)){
+           if(/[A-Za-z]/.test(text[i-1]||'')||/[A-Za-z]/.test(text[i+token.length]||''))continue;
+           hits.push({i,raw:token,bits:[{text:base},b]});
+         }
+       }
+     }
+     offset+=b.text.length;
+   }
+ }
+ if(!hits.length){node.textContent=text;return}
+ let at=0;node.replaceChildren();
+ for(const {i,raw,bits} of hits.sort((a,b)=>a.i-b.i||b.raw.length-a.raw.length)){
+   if(i<at)continue;
+   node.append(text.slice(at,i));
+   for(const b of bits){
+     if(b.mode==='sub'||b.mode==='sup'){
+       const el=node.ownerDocument.createElementNS('http://www.w3.org/1999/xhtml',b.mode);
+       el.textContent=b.text;node.append(el);
+     }else node.append(b.text);
+   }
+   at=i+raw.length;
+ }
+ node.append(text.slice(at));
+}
+function maskRow(row){
+ let pos=0,body='';const tokens=[];
+ for(const span of row.inline||[]){
+   const i=span.offset;
+   if(!Number.isInteger(i)||i<pos||!row.en.startsWith(span.raw,i))continue;
+   body+=row.en.slice(pos,i)+'⟦M'+tokens.length+'⟧';
+   tokens.push(span.raw);pos=i+span.raw.length;
+ }
+ return {body:body+row.en.slice(pos),tokens};
+}
+function unmask(text,tokens){
+ const used=new Set();
+ const value=text.replace(/⟦\s*M\s*(\d+)\s*⟧/gi,(all,k)=>{
+   const i=Number(k);
+   if(i>=tokens.length||used.has(i))return all;
+   used.add(i);return tokens[i];
+ });
+ return used.size===tokens.length&&!/⟦\s*M/i.test(value)?value:null;
+}
+function layoutRows(data,layout){
+ const {blocks,math,ignored,lines}=layout,at=new Map(),omit=new Set(ignored);
+ for(const f of [...blocks,...math]){
+   const first=lines[f.order].first;
+   at.set(first,f);
+   if(!f.equation)for(let i=first;i<=lines[f.order+f.rows.length-1].last;i++)omit.add(i);
+ }
+ const rows=[];let chunk=[];
+ function flush(){
+   if(!chunk.length)return;
+   const inline=inlineMath(chunk);let from=0;
+   for(const text of paragraphText(chunk)){
+     let raw=text.replace(/\u0000/g,'').trim();
+     if(!raw||/^\d{1,5}$/.test(raw))continue;
+     while(raw){
+       let end=raw.length;
+       if(escapePlain(raw).length>3400||inline.length>100&&raw.length>500){
+         const cut=raw.lastIndexOf(' ',500);end=cut>250?cut:480;
+       }
+       const en=raw.slice(0,end).trim();
+       const here=[];
+       for(const p of inline){
+         const offset=p.offset-from;
+         if(offset<0||offset>=en.length)continue;
+         const pos=en.indexOf(p.raw,offset);
+         if(pos>=offset&&pos<=offset+1)here.push({...p,offset:pos});
+       }
+       if(en)rows.push({en,inline:here});
+       from+=end+1;
+       raw=raw.slice(end).trimStart();
+     }
+   }
+   chunk=[];
+ }
+ for(let i=0;i<data.chars.length;i++){
+   const c=data.chars[i],f=at.get(i);
+   if(f){
+     flush();
+     rows.push({en:f.label,block:captionKey(f),equation:!!f.equation});
+   }
+   if(omit.has(i)||blocks.some(b=>insideBlock(c,b.rect))||math.some(b=>insideBlock(c,b.rect))){
+     flush();continue;
+   }
+   chunk.push(c);
+   if(!c.ignorable&&c.paragraphBreakAfter)flush();
+ }
+ flush();return rows;
+}
+function pageTextPlan(data,box){
+ return layoutRows(data,pageLayout(data,box)).filter(r=>!r.equation).map(r=>r.en);
+}
+// A page break must not move a highlight into the other page's coordinate space.
+function continuation(prev,next){
+ const a=prev?.at(-1),b=next?.find(r=>!r.block);
+ if(!a||!b||a.block||a.en.length<30||b.en.length<20||!/[a-zA-Z,;)-]$/.test(a.en.trim())||
+    !/^[a-z]/.test(b.en)||/^(?:https?|doi)\b/.test(b.en)||/\[\d+\].*\b(?:vol|pp)\./i.test(a.en))return;
+ return [a,b];
+}
+async function translateLayout(rows,next,job,pending){
+ const table=new Map(),plain=[],todo=[],masks=new Map();
+ const add=(row)=>{
+   const mask=maskRow(row);
+   masks.set(row,mask);
+   if(row.equation||!/[\p{L}]/u.test(row.en)||/^https?:\/\/\S+$/i.test(row.en))table.set(row,row.en);
+   else if(pending.has(row)){table.set(row,pending.get(row));pending.delete(row)}
+   else todo.push(row);
+ };
+ rows.forEach(add);
+ const edge=continuation(rows,next);
+ let joined='';
+ if(edge&&todo.includes(edge[0])){
+   const [a,b]=edge,mb=maskRow(b),both=masks.get(a).body+' ⟦P⟧ '+mb.body;
+   if(escapePlain(both).length<3900){joined=both;masks.set(b,mb)}
+ }
+ for(const r of todo)plain.push(joined&&r===edge[0]?joined:masks.get(r).body);
+ const values=new Map(),groups=textGroups([...new Set(plain)]);
+ for(let i=0;i<groups.length;i++){
+   job.progress(i+1,groups.length);
+   const translated=await translateStrings(groups[i],job);
+   groups[i].forEach((s,j)=>values.set(s,translated[j]));
+ }
+ async function translateOne(row,value){
+   const {tokens,body}=masks.get(row);
+   if(!value)[value]=await translateStrings([body],job);
+   const restored=unmask(value,tokens);
+   if(restored)return restored;
+   // If the service changes a placeholder, translate just the surrounding
+   // prose. Never guess a variable or silently drop a term.
+   const pieces=body.split(/⟦M\d+⟧/),parts=[...new Set(pieces.filter(s=>/\p{L}/u.test(s)))];
+   const translated=new Map();
+   for(const group of textGroups(parts)){
+     const result=await translateStrings(group,job);
+     group.forEach((s,i)=>translated.set(s,result[i]));
+   }
+   return pieces.map((s,i)=>(translated.get(s)||s)+(tokens[i]||'')).join('').trim();
+ }
+ for(let i=0;i<todo.length;i++){
+   const row=todo[i],value=values.get(plain[i]);
+   if(joined&&row===edge[0]){
+     const parts=value.split(/⟦\s*P\s*⟧/i).map(s=>s.trim());
+     if(parts.length===2&&parts.every(Boolean)){
+       table.set(row,await translateOne(row,parts[0]));
+       pending.set(edge[1],await translateOne(edge[1],parts[1]));continue;
+     }
+     table.set(row,await translateOne(row));continue;
+   }
+   table.set(row,await translateOne(row,value));
+ }
+ return rows.map(row=>({...row,zh:table.get(row),heading:isHeading(row.en)}));
+}
+function isHeading(en){return en.length<85&&/^(?:\d+(?:\.\d+)*\s+[A-Z]|Abstract$|References$|Appendix\b)/.test(en)}
+// Rebuild the view of 1.6 pages from source-text matches. Never alter the
+// translation file or start a new job when opening an existing translation.
+function reuseLayout(rows,old){
+ const used=new Set(),out=[];
+ const key=s=>s.normalize('NFKC').replace(/[\s\u00AD-]+/g,'');
+ const saved=old.map(p=>({...p,k:key(p.en)}));
+ const firstSentence=s=>s.match(/^.*?[。！？]/u)?.[0]||s;
+ for(let i=0;i<rows.length;i++){
+   const r={...rows[i]},k=key(r.en);
+   if(r.equation){out.push({...r,zh:r.en});continue}
+   let p=saved.find(p=>!used.has(p)&&p.en===r.en)||saved.find(p=>!used.has(p)&&p.k===k);
+   let zh=p?.zh;
+   if(!p&&k.length>=4){
+     p=saved.find(x=>!used.has(x)&&x.k.includes(k));
+     if(p){
+       zh=p.zh;
+       let rest=k;
+       while(rest.length<p.k.length&&i+1<rows.length&&!rows[i+1].block&&!r.block&&p.k.startsWith(rest+key(rows[i+1].en))){
+         const nxt=rows[++i];r.en+=' '+nxt.en;r.inline=[...(r.inline||[]),...(nxt.inline||[])];rest+=key(nxt.en);
+       }
+       if(r.block){
+         const tail=p.k.slice(p.k.indexOf(k)+k.length);
+         if(!p.k.startsWith(k))zh=zh.replace(/^.*?(?=图\s*\d+|表\s*\d+)/,'');
+         if(tail.length>3){
+           const label=zh.match(/^(?:图|表)\s*[\dIVX一二三四五六七八九十]+[。.:：]?\s*/i)?.[0]||'';
+           const title=label+firstSentence(zh.slice(label.length));
+           const following=rows[i+1];
+           if(following&&!following.block&&tail.includes(key(following.en))&&zh.length>title.length)
+             saved.push({en:following.en,k:key(following.en),zh:zh.slice(title.length).trim()});
+           zh=title;
+         }
+       }else if(!p.k.startsWith(k)){
+         const leading=p.k.slice(0,p.k.indexOf(k));
+         if(/^\d+$/.test(leading))zh=zh.replace(/^\d+\s*/,'');
+         else if(/^\D{2,8}['’]\d{2}/.test(leading)&&/^[a-z]/.test(r.en)){
+           const chunks=zh.split(/[，,]/);
+           if(chunks.length>=4&&/\d{4}/.test(chunks[1]))zh=zh.replace(/^(?:[^，,]+[，,]){3}/,'');
+         }else if(/^(?:\[\d+\]|\d+\.)/.test(r.en))zh=zh.slice(Math.max(0,zh.indexOf(r.en.split(' ')[0])));
+       }
+       if(/Page\d+of\d+$/i.test(p.k))zh=zh.replace(/第\s*\d+\s*页[，,]?\s*共\s*\d+\s*页\s*$/,'').trim();
+     }
+   }
+   if(!p&&k.length>12){
+     const parts=[];let rest=k;
+     for(const x of saved){
+       if(used.has(x)||!x.k)continue;
+       if(rest.startsWith(x.k)){parts.push(x);rest=rest.slice(x.k.length)}
+       if(!rest)break;
+     }
+     if(parts.length&&(!rest||r.block&&rest.length<=12)){
+       zh=parts.map(x=>x.zh).join('');parts.forEach(x=>used.add(x));
+       if(rest){const last=saved.find(x=>x.k.startsWith(rest));if(last)zh+=firstSentence(last.zh)}
+     }
+   }
+   if(p)used.add(p);
+   out.push({...r,zh:zh||r.en,heading:isHeading(r.en),unmatched:!zh});
+ }
+ return out;
+}
+
 
 class Parallel {
  constructor(reader,doc){
@@ -1036,7 +1385,7 @@ class Parallel {
      this.app=this.view._iframeWindow.PDFViewerApplication;
      this.viewer=this.app.pdfViewer;this.scroller=this.viewer.container;
      this.count=this.app.pdfDocument.numPages;this.p=this.viewer.currentPageNumber-1;
-     this.pages=new Array(this.count);this.cached={};this.textCache={};this.fileBytes=null;this.pairs=null;this.localFirst=false;
+     this.pageHeads=new Map();this.layoutCache=new Map();this.pages=new Array(this.count);this.cached={};this.textCache={};this.fileBytes=null;this.pairs=null;this.localFirst=false;
      const path=await this.item.getFilePathAsync();
      const meta=await IOUtils.stat(path);
      if(this.pane!==pane)return;
@@ -1062,6 +1411,19 @@ class Parallel {
      if(this.pane!==pane)return;
      this.listen();
      const local=await stylePairs(this.item);
+     if(!local.pairs?.length){
+       for(const [id,entry] of Object.entries(this.textCache)){
+         if(this.pane!==pane)return;
+         if(entry.layout===2)continue;
+         const n=Number(id);
+         if(n%4===0)this.status(T('正在整理本地译文 · 第 {0} / {1} 页',n+1,this.count));
+         try{
+           const rows=await this.plan(n,pane);
+           if(this.pane!==pane)return;
+           this.layoutCache.set(n,reuseLayout(rows,entry.pairs));
+         }catch(e){Zotero.debug('Parallel Read: retaining original cached page '+(n+1))}
+       }
+     }
      if(this.pane!==pane)return;
      await this.applyStyle(local,pane);
      if(this.pane!==pane)return;
@@ -1083,6 +1445,29 @@ class Parallel {
    this.styleBtn.disabled=pending;
    this.settingsBtn.disabled=pending;
  }
+ repeatedHeads(n){
+   const heads=new Set();
+   for(const key of this.pageHeads.get(n)||[]){
+     if([-2,-1,1,2].some(i=>this.pageHeads.get(n+i)?.has(key)))heads.add(key);
+   }
+   return heads;
+ }
+ async plan(n,pane){
+   for(const i of [n,n-1,n+1,n-2,n+2]){
+     if(this.pane!==pane)throw Error('closed');
+     if(i<0||i>=this.count||this.pageHeads.has(i))continue;
+     try{
+       await this.page(i);
+       if(this.pane!==pane)throw Error('closed');
+       const data=this.view._pdfPages[i],box=data.viewBox||this.viewer.getPageView(i).viewport.viewBox;
+       this.pageHeads.set(i,new Set(textLines(data.chars).map(l=>runningKey(l,box)).filter(Boolean)));
+     }catch(e){if(i===n)throw e}
+   }
+   await this.page(n);
+   if(this.pane!==pane)throw Error('closed');
+   const data=this.view._pdfPages[n],box=data.viewBox||this.viewer.getPageView(n).viewport.viewBox;
+   return layoutRows(data,pageLayout(data,box,this.repeatedHeads(n)));
+ }
  async translateText(){
    if(this.job||!this.pane||this.checking||!this.visible||!this.form.hidden||!this.count||this.pairs)return;
    if(styleRun||[...instances.values()].some(p=>p!==this&&p.path===this.path&&p.job)){
@@ -1092,29 +1477,27 @@ class Parallel {
    const alive=()=>running&&!job.stop&&this.pane===pane&&this.job===job;
    styleRun=this.job=job;this.busy(true);
    this.styleHost.replaceChildren();this.styleHost.hidden=true;
-   let n=0,done=0,empty=[],message='';
+   let n=0,done=0,empty=[],message='',ahead=null;
+   const pending=new Map();
    try{
      await IOUtils.makeDirectory(PathUtils.parent(path),{ignoreExisting:true});
      for(n=0;n<count&&alive();n++){
        if(this.cached[n]||this.textCache[n]?.pairs?.length){done++;continue}
        this.status(T('仅文字 · 本地提取第 {0} / {1} 页',n+1,count));
-       await this.page(n);if(!alive())break;
-       const data=this.view._pdfPages[n];
-       const parts=pageTextPlan(data,data.viewBox||this.viewer.getPageView(n).viewport.viewBox);
-       if(!parts.some(s=>/\p{L}{2}/u.test(s))){empty.push(n+1);continue}
-       const texts=[...new Set(parts.filter(s=>/\p{L}/u.test(s)&&!/^https?:\/\/\S+$/i.test(s)))];
-       const groups=textGroups(texts),translated=new Map();
-       for(let i=0;i<groups.length&&alive();i++){
-         this.status(T('微软文字翻译 · 第 {0} / {1} 页 · {2} / {3} 组',n+1,count,i+1,groups.length));
-         const values=await translateStrings(groups[i],job);
-         groups[i].forEach((en,j)=>translated.set(en,values[j]));
+       const rows=ahead||await this.plan(n,pane);ahead=null;
+       if(!alive())break;
+       if(!rows.some(r=>r.block||/\p{L}{2}/u.test(r.en))){empty.push(n+1);continue}
+       if(n+1<count&&!this.cached[n+1]&&!this.textCache[n+1]&&/[a-zA-Z,;)-]$/.test(rows.at(-1).en)){
+         try{ahead=await this.plan(n+1,pane)}catch{}
        }
        if(!alive())break;
-       const pairs=parts.map(en=>({en,zh:translated.get(en)||en,heading:en.length<85&&/^(?:\d+(?:\.\d+)*\s+[A-Z]|Abstract$|References$|Appendix\b)/.test(en)}));
-       const updated={...this.textCache,[n]:{model:TEXT_MODEL,pairs}};
+       job.progress=(i,total)=>this.status(T('微软文字翻译 · 第 {0} / {1} 页 · {2} / {3} 组',n+1,count,i,total));
+       const pairs=await translateLayout(rows,ahead,job,pending);
+       if(!alive())break;
+       const updated={...this.textCache,[n]:{model:TEXT_MODEL,layout:2,heads:[...this.repeatedHeads(n)],pairs}};
        await IOUtils.writeJSON(path,updated,{tmpPath:path+'.tmp'});
        if(this.pane!==pane||this.job!==job)return;
-       this.textCache=updated;done++;
+       this.textCache=updated;this.layoutCache.delete(n);done++;
        if(alive())this.draw(n);
      }
      message=T('仅文字 · 已保存 {0} / {1} 页。PDF 和图片未上传。',done,count);
@@ -1276,7 +1659,9 @@ class Parallel {
    if(this.sections?.[n]!==section||!this.visible)return;
    const data=this.view._pdfPages[n];
    if(!data?.chars)return;
-   const figs=illustrations(data,data.viewBox||this.viewer.getPageView(n).viewport.viewBox);
+   const box=data.viewBox||this.viewer.getPageView(n).viewport.viewBox;
+   const layout=pageLayout(data,box,new Set(this.textCache?.[n]?.heads||this.repeatedHeads(n)));
+   const figs=[...layout.blocks,...layout.math.filter(f=>entries.some(p=>p.equation&&p.block===captionKey(f)))];
    if(!figs.length)return;
    const index=pageIndex(data.chars);
    const offsets=entries.map(pair=>span(index.text,compact(pair.en))?.[0]??-1);
@@ -1302,7 +1687,7 @@ class Parallel {
        const ref=next>=0?this.cards.get(entries[next]):section.querySelector('.pr-empty');
        if(ref)ref.before(card);
      }
-     const label=T(fig.table?'表 {0}':'图 {0}',fig.id);
+     const label=fig.display?T('公式'):T(fig.equation?'公式 {0}':fig.table?'表 {0}':'图 {0}',fig.id);
      card.classList.add('pr-figure');
      card.setAttribute('aria-label',label);
      const en=card.querySelector('.pr-en'),zh=card.querySelector('.pr-zh');
@@ -1315,9 +1700,15 @@ class Parallel {
      img.style.aspectRatio=(fig.rect[2]-fig.rect[0])+' / '+(fig.rect[3]-fig.rect[1]);
      if(fig.table){card.classList.add('pr-table');card.appendChild(img)}
      else row.after(img);
+     if(fig.equation){
+       card.classList.add('pr-formula');
+       en.remove();zh.remove();
+       placed.push({key:captionKey(fig),pair:match,i:n,n,rows:fig.rows,figure:fig.rect});
+       continue;
+     }
      en.textContent=fig.title;
      const key=captionKey(fig);const translation=this.captions[key]||match.zh.replace(fig.table?tableRE:captionRE,'').trim();
-     if(translation)zh.textContent=translation;
+     if(translation)zh.textContent=fig.table?translation.replace(/^表\s*(?:[IVXLCDM]+|[一二三四五六七八九十]+)(?:[.。:：]|\s)+/i,''):translation;
      else{zh.remove();en.classList.add('pr-original-caption')}
      placed.push({key,table:fig.table,pair:match,i:n,n,rows:fig.rows,figure:fig.rect});
    }
@@ -1880,7 +2271,7 @@ class Parallel {
  }
  entries(n){
    const style=this.pairs?.out[n]||[],c=this.cached[n];
-   return style.length&&(!c||this.localFirst)?style:c?.pairs||this.textCache?.[n]?.pairs||[];
+   return style.length&&(!c||this.localFirst)?style:c?.pairs||this.layoutCache?.get(n)||this.textCache?.[n]?.pairs||[];
  }
  indicate(n){
    this.p=n;
@@ -1897,6 +2288,10 @@ class Parallel {
    const card=this.el('div',parent,'pr-card');
    const source=this.el('p',card,'pr-en'),translation=this.el('p',card,pair.heading?'pr-zh pr-section':'pr-zh');
    putParts(source,pair.enParts||[pair.en]);putParts(translation,pair.zhParts||[pair.zh]);
+   if(pair.inline?.length){
+     scriptText(source,pair.en,pair.inline);scriptText(translation,pair.zh,pair.inline);
+   }
+   if(pair.unmatched)this.el('small',card,'pr-note',T('未匹配到旧译文，显示原文'));
    for(const block of pair.blocks||[])putParts(this.el('div',card,'pr-equation'),[block]);
    if(n===undefined)return;
    card.tabIndex=0;
@@ -1910,8 +2305,9 @@ class Parallel {
  render(n){
    const section=this.sections[n];section.replaceChildren();
    section.dataset.page=String(n);this.figures.delete(n);this.figObserver.observe(section);
-   this.el('div',section,'pr-divider',T('第 {0} 页',n+1));
    const pairs=this.entries(n);
+   const link=n>0&&this.textCache[n]&&this.textCache[n-1]&&continuation(this.entries(n-1),pairs);
+   this.el('div',section,'pr-divider',T(link?'第 {0} 页 · 接上页':'第 {0} 页',n+1));
    if(!pairs.length){
      const empty=this.el('div',section,'pr-empty');
      this.el('strong',empty,'',T('本页暂无译文'));
@@ -2103,7 +2499,7 @@ class Parallel {
    if(Object.keys(this.textCache||{}).length){
      this.button(outer,T('清除此文的仅文字译文'),async()=>{
        if(!Services.prompt.confirm(Zotero.getMainWindow(),T('清除缓存'),T('仅清除本机的微软文字译文，保留原文、批注和其他译文。')))return;
-       try{await IOUtils.remove(this.textPath,{ignoreAbsent:true});this.textCache={};done();this.draw()}catch{msg.textContent=T('清除失败，请重试。')}
+       try{await IOUtils.remove(this.textPath,{ignoreAbsent:true});this.textCache={};this.layoutCache.clear();done();this.draw()}catch{msg.textContent=T('清除失败，请重试。')}
      });
    }
    if(this.cached&&Object.keys(this.cached).length){
@@ -2228,7 +2624,7 @@ class Parallel {
    this.sections=this.cards=this.maps=null;this.targets=null;
    this.pane.remove();this.pane=null;this.body=this.form=this.foot=null;this.doc.body.classList.remove('pr-open');
    this.doc.body.style.removeProperty('--pr-width');this.toggle?.setAttribute('aria-pressed','false');
-   this.count=0;this.pairs=null;this.pages=[];this.cached={};this.textCache={};this.fileBytes=null;
+   this.count=0;this.pairs=null;this.layoutCache?.clear();this.pageHeads?.clear();this.pages=[];this.cached={};this.textCache={};this.fileBytes=null;
  }
  destroy(){
    instances.delete(this.doc);

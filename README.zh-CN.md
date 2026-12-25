@@ -1,10 +1,12 @@
 # Zotero 双语阅读
 
-**[下载 v1.6.0 安装包（.xpi）](https://github.com/Hanzoe/zotero-parallel-read/releases/download/v1.6.0/Zotero-Parallel-Read-1.6.0.xpi)** · [English](README.md) · [所有版本](https://github.com/Hanzoe/zotero-parallel-read/releases)
+**[下载 v1.7.0 安装包（.xpi）](https://github.com/Hanzoe/zotero-parallel-read/releases/download/v1.7.0/Zotero-Parallel-Read-1.7.0.xpi)** · [English](README.md) · [所有版本](https://github.com/Hanzoe/zotero-parallel-read/releases)
 
 在 Zotero 10 里，左边看 PDF 原文，右边读简体中文译文。点任意一侧的段落，就能找到另一侧对应的内容。直接在译文上高亮、画下划线或写评论，批注会保存到原 PDF 对应的位置。
 
-**1.6.0 新功能** · 超过 10 MB 的论文也能直接翻译，无需安装 Style 或配置 API Key。默认模式只把本地提取的文字发给微软，PDF、图片和 Zotero 批注都留在本机。
+**1.7.0 新功能** · 现在可以在译文里直接放大查看公式、插图和表格。插件从原 PDF 在本机裁切识别出的区域，保留分式结构、表格列对齐和图中标注。
+
+超过 10 MB 的论文也能直接翻译，无需安装 Style 或配置 API Key。默认模式只把本地提取的文字发给微软，PDF、图片和 Zotero 批注都留在本机。
 
 ![Zotero 左侧英文 PDF 与右侧中文译文，同一句话在两边显示相同的黄色高亮和蓝色下划线](docs/images/zh-reading.png)
 
@@ -12,13 +14,15 @@
 
 ## 安装插件
 
-1. **[下载双语阅读 XPI](https://github.com/Hanzoe/zotero-parallel-read/releases/download/v1.6.0/Zotero-Parallel-Read-1.6.0.xpi)**，保留文件原样，无需解压。如果从 Releases 页面下载，请在 **Assets** 下选择以 `.xpi` 结尾的文件。标为 Source code 的压缩包供开发者使用。
+1. **[下载双语阅读 XPI](https://github.com/Hanzoe/zotero-parallel-read/releases/download/v1.7.0/Zotero-Parallel-Read-1.7.0.xpi)**，保留文件原样，无需解压。如果从 Releases 页面下载，请在 **Assets** 下选择以 `.xpi` 结尾的文件。标为 Source code 的压缩包供开发者使用。
 2. 打开 **Zotero 10 → 工具 → 插件**，点右上角齿轮，选择 **从文件安装插件…**，选中刚下载的 XPI。也可以[直接把 XPI 拖进插件窗口](https://www.zotero.org/support/plugins)。
 3. 在 Zotero 主窗口的标签页打开 PDF。找到顶部的 **双语** 按钮或右侧的 **译** 图标。若没看到按钮，关闭该标签页再打开即可。
 
 已在 Zotero 10.0.10 上测试。以后手动更新时，按相同步骤安装新版 XPI。插件界面跟随 Zotero 的语言设置，中文环境显示简体中文，其他环境显示英文。两种界面下，微软翻译的目标语言都是**简体中文**。
 
-> **从 1.5.x 升级的用户请注意**，新版会沿用原来的自动翻译开关。如果之前已开启，在没有译文的论文上点 **双语**，可能会立即把文字发给微软。如需先关闭，请打开一篇已有译文的论文，进入 **设置**，取消勾选 **点击「双语」自动翻译新论文**。
+> **升级提醒** · 新版会沿用原来的自动翻译开关。如果之前已开启，在没有译文的论文上点 **双语**，可能会立即把文字发给微软。如需先关闭，请打开一篇已有译文的论文，进入 **设置**，取消勾选 **点击「双语」自动翻译新论文**。
+
+如果你已经用 1.6.0 的「仅文字」模式翻译过论文，重新打开 **双语** 就能在本机重新排版。插件会复用已有译文，不会重新发送文字或覆盖原缓存。未能匹配的段落可能显示原文。
 
 ## 第一次翻译论文
 
@@ -34,7 +38,7 @@
 
 | 翻译方式 | 发送的内容 | 译文保存位置 |
 | --- | --- | --- |
-| **仅文字**（默认） | 插件在本机提取文字并发送给微软。图表从原始 PDF 在本机裁切显示。 | 本机 Zotero 配置目录，不会新增译文附件。 |
+| **仅文字**（默认） | 插件在本机提取文字并发送给微软。识别出的图表和独立公式在本机从原 PDF 裁切显示。 | 本机 Zotero 配置目录，不会新增译文附件。 |
 | **Ethereal Style**（可选） | Style 将完整 PDF 上传到 MinerU 解析，再将文字交给配置的翻译服务。 | Zotero 条目下的 HTML 附件。 |
 | **豆包**（可选） | 选定页面的文字或缺少译文的图表注会发给火山方舟。需要自己的 API Key，可能按量收费。 | 本机的独立缓存。 |
 
@@ -49,7 +53,7 @@
 | 找到对应段落 | 点原文或译文段落，另一侧会临时标出对应位置。切换段落后，临时标记随之移动。 |
 | 分别滚动两边 | 关闭 **联动**，两边可以独立滚动。点段落仍可相互定位。 |
 | 核对原句 | 点 **原文**，每段译文上方会显示原句。点 **A− / A+** 调整字号，拖动分隔条调整栏宽。 |
-| 放大图表 | 点图表卡片上的 **放大**，按 **Esc** 返回。 |
+| 放大公式和图表 | 点卡片上的 **放大**，按 **Esc** 返回。 |
 | 写笔记 | 点 **笔记** 切回 Zotero 原生编辑器。点右侧 **译** 回到译文。 |
 
 ## 高亮、下划线与评论
@@ -80,7 +84,11 @@
 <details>
 <summary>图表和公式如何显示</summary>
 
-滚动到相应页面时，插件会根据带编号的图注和表注估计裁切范围。图注在下、表注在上的版式效果较好。扫描件、跨页表格和特殊排版可能裁切不准。图表内部的文字保留原貌。Style 附件中受支持的 MathML 公式会保留排版，纯 TeX 源码和扫描公式无法自动排版。
+- **图表** · 插件根据「Fig. 2」「TABLE III」等图注和表注定位图表。有译文时会显示中文图表注，图内标签和表内数值保留原貌。
+- **公式** · 「仅文字」模式会在本机裁切识别出的独立公式。新翻译时还会保护识别出的行内公式。Style 附件中受支持的 MathML 公式会保留排版。
+- **跨页段落** · 插件会过滤重复页眉、页边行号和页码，用 **接上页** 标出可能跨页的段落。新翻译时，「仅文字」模式会尝试合并上下页的句子一起翻译。
+
+跨页表格、特殊数学字体和复杂版式可能导致识别或裁切不准，请对照左侧原文核实。扫描件需要先通过 OCR 生成可搜索的文字层。
 
 </details>
 
@@ -98,10 +106,10 @@ Style 译文附件和原生批注可能随 Zotero 同步。Zotero 配置目录�
 <details>
 <summary>从源码打包 XPI</summary>
 
-安装 `zip` 后，在仓库根目录运行以下命令。
+用 `node tests/layout.test.js` 可以离线测试排版。打包时，请安装 `zip`，然后在仓库根目录运行以下命令。
 
 ```sh
-zip -X Zotero-Parallel-Read-1.6.0.xpi bootstrap.js manifest.json _locales/en/messages.json _locales/zh_CN/messages.json
+zip -X Zotero-Parallel-Read-1.7.0.xpi bootstrap.js manifest.json _locales/en/messages.json _locales/zh_CN/messages.json
 ```
 
 插件依赖 Zotero 10 阅读器内部接口、微软翻译服务及可选的 Style 接口。这些接口变化时可能影响兼容性。界面翻译在 `bootstrap.js` 中，插件信息翻译在 `_locales/` 中。

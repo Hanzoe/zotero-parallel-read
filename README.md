@@ -1,10 +1,12 @@
 # Zotero Parallel Read
 
-**[Download v1.6.0 for Zotero 10 (.xpi)](https://github.com/Hanzoe/zotero-parallel-read/releases/download/v1.6.0/Zotero-Parallel-Read-1.6.0.xpi)** · [简体中文](README.zh-CN.md) · [All releases](https://github.com/Hanzoe/zotero-parallel-read/releases)
+**[Download v1.7.0 for Zotero 10 (.xpi)](https://github.com/Hanzoe/zotero-parallel-read/releases/download/v1.7.0/Zotero-Parallel-Read-1.7.0.xpi)** · [简体中文](README.zh-CN.md) · [All releases](https://github.com/Hanzoe/zotero-parallel-read/releases)
 
 Read a PDF alongside its Simplified Chinese translation in Zotero 10. Click either pane to find the matching passage. Highlight, underline or comment in the translation and Zotero saves the annotation on the original PDF.
 
-**New in 1.6.0** · Translate papers over 10 MB without installing Style or entering an API key. The default mode sends extracted text to Microsoft. Your PDF, images and Zotero annotations stay on your device.
+**New in 1.7.0** · Zoom in on equations, figures and tables directly in the translation. The sidebar shows recognized regions from the original PDF, preserving fractions, column alignment and plot labels.
+
+Translate papers over 10 MB without installing Style or entering an API key. The default mode sends extracted text to Microsoft. Your PDF, images and Zotero annotations stay on your device.
 
 ![Zotero showing an English PDF and a Chinese translation with the same yellow highlight and blue underline in both panes](docs/images/en-reading.png)
 
@@ -12,13 +14,15 @@ Read a PDF alongside its Simplified Chinese translation in Zotero 10. Click eith
 
 ## Install
 
-1. **[Download the XPI](https://github.com/Hanzoe/zotero-parallel-read/releases/download/v1.6.0/Zotero-Parallel-Read-1.6.0.xpi)** and keep the file intact. If you use the Releases page, choose the file ending in `.xpi` under **Assets**. The source archives are for developers.
+1. **[Download the XPI](https://github.com/Hanzoe/zotero-parallel-read/releases/download/v1.7.0/Zotero-Parallel-Read-1.7.0.xpi)** and keep the file intact. If you use the Releases page, choose the file ending in `.xpi` under **Assets**. The source archives are for developers.
 2. In **Zotero 10**, open **Tools → Plugins**. Click the gear in the upper right, choose **Install Plugin From File…**, and select the XPI. You can also [drag the XPI into the Plugins window](https://www.zotero.org/support/plugins).
 3. Open a PDF in a tab in Zotero’s main window. Look for **Bilingual** in the PDF toolbar or **A文** on the right. Reopen the tab if the button is missing.
 
 Tested with Zotero 10.0.10. Install updates manually with the same steps. The controls follow Zotero’s language, using Simplified Chinese for Chinese locales and English otherwise. Microsoft translation currently targets **Simplified Chinese** in both interfaces.
 
-> **Upgrading from 1.5.x?** Your automatic translation setting carries over. If you enabled it before, clicking **Bilingual** on an untranslated paper can immediately send its text to Microsoft. To turn it off first, open a paper with an existing translation and clear **Settings → Translate new papers when I click Bilingual**.
+> **Upgrading?** Your automatic translation setting carries over. If you enabled it before, clicking **Bilingual** on an untranslated paper can immediately send its text to Microsoft. To turn it off first, open a paper with an existing translation and clear **Settings → Translate new papers when I click Bilingual**.
+
+Already translated a paper in text-only mode with 1.6.0? Reopen **Bilingual** to apply the new layout locally. The plugin reuses cached translations without resending the text or overwriting the cache. Unmatched passages may appear in the original language.
 
 ## Translate your first PDF
 
@@ -34,7 +38,7 @@ For subsequent papers, click **Bilingual** or **A文** to start if no translatio
 
 | Mode | Sent for translation | Where to find the result |
 | --- | --- | --- |
-| **Text only** (default) | The plugin extracts text locally and sends it to Microsoft. Figures and tables are cropped locally from the original PDF. | On this device, in the Zotero profile. No new attachment is created. |
+| **Text only** (default) | The plugin extracts text locally and sends it to Microsoft. Recognized figures, tables and display equations are cropped locally from the original PDF. | On this device, in the Zotero profile. No new attachment is created. |
 | **Ethereal Style** (optional) | Style uploads the full PDF to MinerU for parsing and passes text to its configured translation service. | An HTML attachment under the Zotero item. |
 | **Doubao** (optional) | Selected pages’ text or missing captions go to Volcengine Ark. Requires your own API key and may incur charges. | On this device, in a separate cache. |
 
@@ -49,7 +53,7 @@ To remove a Microsoft translation, choose **Settings → Clear text-only transla
 | Find the corresponding passage | Click a paragraph in either pane. The temporary marker disappears when you move on. |
 | Compare distant passages | Turn **Sync** off to scroll independently. Click a paragraph to jump across even with Sync off. |
 | Check the wording | Click **Original** to show the source above each translation. Use **A− / A+** or drag the divider to adjust the layout. |
-| Inspect a figure or table | Click **Enlarge** on its card. Press **Esc** to return. |
+| Inspect an equation, figure or table | Click **Enlarge** on its card. Press **Esc** to return. |
 | Take notes | Click **Notes** to use Zotero’s editor. Click **A文** to return to the translation. |
 
 ## Highlight, underline and comment
@@ -80,7 +84,11 @@ Click an existing mark in the translation to edit its comment, color or type. Cl
 <details>
 <summary>Figures, tables and equations</summary>
 
-The reader estimates image boundaries from numbered captions as you scroll. It works best with figures above their captions and tables below theirs. Multi-page tables, scans and unusual layouts can crop poorly. Text inside images stays in its original language. Supported MathML from Style renders as equations. Plain TeX and scanned equations are not typeset.
+- **Figures and tables** · The reader uses captions such as “Fig. 2” and “TABLE III” to locate plots and tables. Translated captions appear when available. Labels and values inside the crop stay in the original language.
+- **Equations** · Text-only mode displays recognized standalone equations as local PDF crops. For new translations it also protects recognized inline math. Style attachments can display supported MathML.
+- **Page breaks** · The reader filters recurring headers, margin line numbers and page labels. **Continued** marks likely paragraph continuations. New text-only translations try to translate both parts together.
+
+Check the original PDF if a crop looks incomplete. Multi-page tables, uncommon math fonts and unusual layouts can confuse detection. Scans need a searchable text layer.
 
 </details>
 
@@ -98,10 +106,10 @@ Style attachments and native annotations may sync through Zotero. The `parallel-
 <details>
 <summary>Build the XPI from source</summary>
 
-Run this command in the repository root with `zip` installed.
+Run the offline layout tests with `node tests/layout.test.js`. To package the plugin, run this command in the repository root with `zip` installed.
 
 ```sh
-zip -X Zotero-Parallel-Read-1.6.0.xpi bootstrap.js manifest.json _locales/en/messages.json _locales/zh_CN/messages.json
+zip -X Zotero-Parallel-Read-1.7.0.xpi bootstrap.js manifest.json _locales/en/messages.json _locales/zh_CN/messages.json
 ```
 
 The plugin relies on Zotero 10 reader internals, a Microsoft translation endpoint and, optionally, Style APIs. Changes to these services can affect compatibility. UI strings live in `bootstrap.js` and metadata translations in `_locales/`.
